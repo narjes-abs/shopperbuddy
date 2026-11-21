@@ -1,0 +1,156 @@
+"""Deal search, discovery and budget parsing, against the sample catalog."""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from shopperbuddy.cards import CompareCard, DealCard, QuestionCard
+from shopperbuddy.catalog import Catalog, load_catalog
+from shopperbuddy.deals import deal_search, discover, parse_budget
+from shopperbuddy.profile import Profile
+
+TODAY = date(2026, 11, 21)
+ANSWERED = Profile(benefits_answered=True)
+
+
+@pytest.fixture(scope="module")
+def catalog() -> Catalog:
+    return load_catalog()
+
+
+def test_deal_search_best_price_without_benefits(catalog: Catalog) -> None:
+    card = deal_search(catalog, "Best price for Sony WH-1000XM5", ANSWERED, TODAY)
+    assert isinstance(card, DealCard)
+    assert card.best.shop == "AudioHub"
+    assert card.best.total_cost == Decimal("268.99")
+    assert card.runner_up is not None
+    assert (card.runner_up.shop, card.runner_up.total_cost) == ("TechMarkt", Decimal("289.99"))
+    assert card.shops_checked == 4
+    assert card.chips == ("Cheapest of 4 shops", "BLACKWEEK −15.00")
+    assert card.best.arrives_on == date(2026, 11, 24)
+    assert card.currency == "EUR"
+    assert card.product.id == "sony-wh1000xm5"
+    assert len(card.others) == 3
+
+
+def test_deal_search_with_held_student_discount(catalog: Catalog) -> None:
+    profile = Profile(benefits_answered=True, held_benefit_ids=("soundshop-student",))
+    card = deal_search(catalog, "Best price for Sony WH-1000XM5", profile, TODAY)
+    assert isinstance(card, DealCard)
+    assert (card.best.shop, card.best.total_cost) == ("SoundShop", Decimal("259.00"))
+    assert "Student discount −40.00" in card.chips
+
+
+def test_deal_search_asks_when_benefits_unanswered(catalog: Catalog) -> None:
+    card = deal_search(catalog, "Best price for Sony WH-1000XM5", Profile(), TODAY)
+    assert isinstance(card, QuestionCard)
+    assert [(c.label, c.benefit_ids) for c in card.choices] == [
+        ("I have a student discount", ("soundshop-student",)),
+        ("No discounts", ()),
+    ]
+
+
+def test_deal_search_assumes_at_level_four(catalog: Catalog) -> None:
+    card = deal_search(
+        catalog, "Best price for Sony WH-1000XM5", Profile(assumption_level=4), TODAY
+    )
+    assert isinstance(card, DealCard)
+
+
+def test_deal_search_no_question_when_no_benefit_applies(catalog: Catalog) -> None:
+    # No shop benefit exists at the shops that sell this product.
+    card = deal_search(catalog, "Nike Pegasus 41", Profile(), TODAY)
+    assert isinstance(card, DealCard)
+
+
+def test_deal_search_unknown_product(catalog: Catalog) -> None:
+    assert deal_search(catalog, "Best price for a Zorblax 9000", ANSWERED, TODAY) is None
+
+
+def test_chip_for_cashback_and_points_strips_prefix(catalog: Catalog) -> None:
+    from shopperbuddy.deals import benefit_chips
+    from shopperbuddy.pricing import BreakdownStep
+
+    steps = (
+        BreakdownStep("Price at X", Decimal("100.00")),
+        BreakdownStep("Cashback Card", Decimal("-5.00")),
+        BreakdownStep("Shipping", Decimal("4.99")),
+        BreakdownStep("Points Club (20 points)", Decimal("-0.20")),
+    )
+    assert benefit_chips(steps) == ["Card −5.00", "Club (20 points) −0.20"]
+
+
+def _flights(catalog: Catalog) -> CompareCard:
+    card = discover(
+        catalog, "Headphones for flights under \u20ac300", Decimal("300"), ANSWERED, TODAY
+    )
+    assert card is not None
+    return card
+
+
+def test_discover_headphones_for_flights(catalog: Catalog) -> None:
+    card = _flights(catalog)
+    assert len(card.items) == 4
+    assert card.metrics == ("noise cancelling", "battery life")
+    assert card.budget == Decimal("300")
+    first = card.items[0]
+    assert first.product.name == "Sennheiser Momentum 4"
+    assert first.best_fit
+    assert first.reason == "Best battery life in this list"
+    assert sum(i.best_fit for i in card.items) == 1
+
+
+def test_discover_marks_over_budget(catalog: Catalog) -> None:
+    airpods = next(i for i in _flights(catalog).items if i.product.id == "airpods-max")
+    assert airpods.over_budget
+    assert not airpods.best_fit
+    assert airpods.chips[-1] == "Over budget"
+    assert airpods.reason == "Over your budget"
+    assert len(airpods.chips) <= 3
+    assert airpods.total_cost == airpods.deal.best.total_cost > Decimal("300")
+
+
+def test_discover_chips_and_order(catalog: Catalog) -> None:
+    items = _flights(catalog).items
+    assert items[0].chips == ("Good noise cancelling", "60 h battery")
+    assert [i.product.id for i in items[1:3]] == ["sony-wh1000xm5", "bose-qc-ultra"]
+    assert items[-1].product.id == "airpods-max"
+    sony = items[1]
+    assert sony.chips == ("Top noise cancelling", "30 h battery")
+    assert sony.reason == "Best noise cancelling in this list"  # ties count
+
+
+def test_discover_without_matching_word_uses_default_metrics(catalog: Catalog) -> None:
+    card = discover(catalog, "headphones", None, ANSWERED, TODAY)
+    assert card is not None
+    assert card.metrics == ("noise cancelling", "comfort", "battery life")
+    assert card.budget is None
+    assert not any(i.over_budget for i in card.items)
+
+
+def test_discover_unknown_category(catalog: Catalog) -> None:
+    assert discover(catalog, "a garden hose", None, ANSWERED, TODAY) is None
+
+
+def test_discover_all_over_budget_has_no_best_fit(catalog: Catalog) -> None:
+    card = discover(catalog, "laptops", Decimal("10"), ANSWERED, TODAY)
+    assert card is not None
+    assert not any(i.best_fit for i in card.items)
+    assert all(i.over_budget for i in card.items)
+    assert [i.total_cost for i in card.items] == sorted(i.total_cost for i in card.items)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["under \u20ac300", "under 300", "below 300 euro", "<300", "Under 300,00"],
+)
+def test_parse_budget(text: str) -> None:
+    assert parse_budget(text) == Decimal("300")
+
+
+def test_parse_budget_none() -> None:
+    assert parse_budget("no budget") is None
+    assert parse_budget("headphones for flights") is None

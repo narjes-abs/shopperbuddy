@@ -1,19 +1,38 @@
-"""Chat model choice (Demo vs OpenRouter) and the Demo model's streaming."""
+"""Chat model choice (Demo vs OpenRouter) and the Demo model's routing and streaming."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from dataclasses import replace
 
-from langchain_core.messages import HumanMessage
+import pytest
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
-from shopperbuddy.chat_models import make_chat_model
+from shopperbuddy.catalog import load_catalog
+from shopperbuddy.chat_models import demo_step, make_chat_model
 from shopperbuddy.config import DEFAULT_CONFIG, Settings, load_settings
+
+CATALOG = load_catalog()
+NONE_TEXT = "I could not find that in the sample catalog. Try a product like the Sony headphones."
+OTHER_TEXT = (
+    "I am the Demo model and know only the sample catalog. Try asking for the best price of "
+    "the Sony headphones, or for headphones for flights under a budget."
+)
+SONY = {"id": "sony-wh-1000xm5", "name": "Sony WH-1000XM5"}
 
 
 def settings(key: str | None) -> Settings:
     return replace(load_settings(DEFAULT_CONFIG, env={}), model_api_key=key)
+
+
+def card_message(card: dict[str, object]) -> ToolMessage:
+    return ToolMessage(content=json.dumps(card), tool_call_id="demo-1")
+
+
+def step(*messages: BaseMessage) -> AIMessage:
+    return demo_step(list(messages), CATALOG)
 
 
 def test_default_config_file_loads() -> None:
@@ -21,24 +40,105 @@ def test_default_config_file_loads() -> None:
 
 
 def test_no_key_gives_demo_model() -> None:
-    _, kind = make_chat_model(settings(None))
+    _, kind = make_chat_model(settings(None), CATALOG)
     assert kind == "demo"
 
 
 def test_key_gives_openrouter_model() -> None:
-    _, kind = make_chat_model(settings("k"))
+    _, kind = make_chat_model(settings("k"), CATALOG)
     assert kind == "openrouter"
 
 
-def test_demo_reply_streams_in_chunks_without_digits_or_currency() -> None:
-    model, _ = make_chat_model(settings(None))
+@pytest.mark.parametrize(
+    ("card", "text"),
+    [
+        ({"type": "deal"}, "Here is the lowest total cost I found in the sample catalog."),
+        ({"type": "question"}, "One thing first, so the total is right."),
+        (
+            {"type": "compare"},
+            "Here are the best fits from the sample catalog. Tap a card for details.",
+        ),
+        ({"type": "none", "message": "Not in the sample catalog."}, NONE_TEXT),
+    ],
+)
+def test_rule_1_tool_message_gets_reply_by_card_type(card: dict[str, object], text: str) -> None:
+    reply = step(HumanMessage("x"), card_message(card))
+    assert reply.content == text
+    assert not reply.tool_calls
+
+
+def test_rule_2_named_product_calls_deal_search() -> None:
+    reply = step(HumanMessage("Best price for Sony WH-1000XM5"))
+    (call,) = reply.tool_calls
+    assert (call["name"], call["args"]) == ("deal_search", {"product": "Sony WH-1000XM5"})
+    assert call["id"] == "demo-1"
+
+
+def test_rule_3_answer_after_question_card_repeats_deal_search() -> None:
+    question = card_message({"type": "question", "product": SONY})
+    reply = step(
+        HumanMessage("Best price for Sony"), question, AIMessage("ok"), HumanMessage("No discounts")
+    )
+    (call,) = reply.tool_calls
+    assert (call["name"], call["args"]) == ("deal_search", {"product": "Sony WH-1000XM5"})
+
+
+def test_category_after_open_question_calls_discover_not_the_question_again() -> None:
+    # Review R3: an open question must not trap a shopper who asks for something else.
+    question = card_message({"type": "question", "product": SONY})
+    reply = step(
+        HumanMessage("Best price for Sony"),
+        question,
+        AIMessage("ok"),
+        HumanMessage("Headphones for flights under €300"),
+    )
+    (call,) = reply.tool_calls
+    assert call["name"] == "discover"
+
+
+def test_rule_4_category_calls_discover_with_budget() -> None:
+    reply = step(HumanMessage("Headphones for flights under €300"))
+    (call,) = reply.tool_calls
+    assert call["name"] == "discover"
+    assert call["args"] == {"need": "Headphones for flights under €300", "budget": "300"}
+
+
+def test_rule_4_category_without_budget_passes_none() -> None:
+    (call,) = step(HumanMessage("Some laptop please")).tool_calls
+    assert call["args"]["budget"] is None
+
+
+def test_rule_5_unknown_text_gets_the_demo_text() -> None:
+    reply = step(HumanMessage("Best price for a Zorblax 9000"))
+    assert reply.content == OTHER_TEXT
+    assert not reply.tool_calls
+
+
+def test_rule_1_and_5_texts_have_no_digits_or_currency() -> None:
+    assert not re.search(r"[0-9€$£]", NONE_TEXT + OTHER_TEXT)
+
+
+def test_demo_reply_streams_word_by_word() -> None:
+    model, _ = make_chat_model(settings(None), CATALOG)
 
     async def collect() -> list[str]:
-        return [
-            str(chunk.content)
-            async for chunk in model.astream([HumanMessage("hello")])
-        ]
+        return [str(c.content) async for c in model.astream([HumanMessage("hello")])]
 
     chunks = asyncio.run(collect())
     assert len(chunks) > 1
-    assert not re.search(r"[0-9€$£]", "".join(chunks))
+    assert "".join(chunks) == OTHER_TEXT
+
+
+def test_demo_model_streams_tool_call_with_demo_id() -> None:
+    model, _ = make_chat_model(settings(None), CATALOG)
+
+    async def collect() -> list[AIMessage]:
+        return [m async for m in model.astream([HumanMessage("Best price for Sony WH-1000XM5")])]
+
+    chunks = asyncio.run(collect())
+    merged = chunks[0]
+    for chunk in chunks[1:]:
+        merged = merged + chunk  # type: ignore[assignment]
+    (call,) = merged.tool_calls
+    assert call["id"] == "demo-1"
+    assert call["args"] == {"product": "Sony WH-1000XM5"}

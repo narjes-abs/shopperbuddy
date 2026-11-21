@@ -28,6 +28,7 @@ class Settings:
     system_prompt: str
     iteration_limit: int
     threads_path: Path
+    app_path: Path
     model_api_key: str | None
 
 
@@ -57,11 +58,15 @@ def load_settings(path: Path | None = None, env: Mapping[str, str] | None = None
     threads = Path(str(_require(table, "paths", "threads")))
     if not threads.is_absolute():
         threads = path.resolve().parent.parent / threads
+    app = Path(str(table["paths"].get("app", "data/app.sqlite")))
+    if not app.is_absolute():
+        app = path.resolve().parent.parent / app
     return Settings(
         model_name=str(_require(table, "model", "name")),
         model_base_url=str(_require(table, "model", "base_url")),
         system_prompt=str(_require(table, "agent", "system_prompt")),
         iteration_limit=int(_require(table, "agent", "iteration_limit")),
         threads_path=threads,
+        app_path=app,
         model_api_key=env.get("OPENROUTER_API_KEY") or None,
     )

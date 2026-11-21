@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 
 import httpx
 from api_client import STREAM_BROKE, ApiClient, StreamEvent, parse_sse, reply_tokens
@@ -57,10 +58,43 @@ def test_send_streams_tokens_then_done_and_history_keeps_both(api_url: str) -> N
     reply = "".join(e.data["text"] for e in events if e.kind == "token")
     assert "Demo model" in reply
     assert client.history("abc") == [
-        {"role": "shopper", "text": "hello"},
-        {"role": "assistant", "text": reply},
+        {"role": "shopper", "text": "hello", "card": None},
+        {"role": "assistant", "text": reply, "card": None},
     ]
 
 
 def test_history_of_unknown_conversation_is_empty(api_url: str) -> None:
     assert ApiClient(api_url).history("nobody") == []
+
+
+def test_parse_sse_yields_result_event() -> None:
+    lines = ["event: result", 'data: {"type": "deal", "n": 1}', ""]
+    assert list(parse_sse(lines)) == [StreamEvent("result", {"type": "deal", "n": 1})]
+
+
+def test_reply_tokens_collects_result_cards_and_keeps_streaming() -> None:
+    events = [
+        StreamEvent("token", {"text": "Hi"}),
+        StreamEvent("result", {"type": "deal"}),
+        StreamEvent("token", {"text": "!"}),
+        StreamEvent("done", {"conversation_id": "c", "model": "demo"}),
+    ]
+    cards: list[dict[str, Any]] = []
+    assert list(reply_tokens(events, cards)) == ["Hi", "!"]
+    assert cards == [{"type": "deal"}]
+
+
+def test_stream_result_card_and_history_card_from_live_api(api_url: str) -> None:
+    client = ApiClient(api_url)
+    events = list(client.send("cards1", "Best price for Sony WH-1000XM5"))
+    (card,) = [e.data for e in events if e.kind == "result"]
+    assert card["type"] == "question"
+    assert [m["card"] for m in client.history("cards1") if m["card"]] == [card]
+
+
+def test_get_and_put_profile(api_url: str) -> None:
+    client = ApiClient(api_url)
+    assert client.get_profile()["benefits_answered"] is False
+    updated = client.put_profile(held_benefit_ids=[], benefits_answered=True)
+    assert updated["benefits_answered"] is True
+    assert client.get_profile()["benefits_answered"] is True

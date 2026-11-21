@@ -12,7 +12,7 @@ from typing import Any, Literal, cast
 import httpx
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
-KINDS = ("token", "done", "error")
+KINDS = ("token", "result", "done", "error")
 # Mirror the API's input rules (src/shopperbuddy/api.py) so the client never sends what it would reject.
 CONVERSATION_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 MAX_TEXT = 4000
@@ -20,8 +20,8 @@ MAX_TEXT = 4000
 
 @dataclass(frozen=True)
 class StreamEvent:
-    kind: Literal["token", "done", "error"]
-    data: dict[str, str]
+    kind: Literal["token", "result", "done", "error"]
+    data: dict[str, Any]
 
 
 def api_url_from_env() -> str:
@@ -39,19 +39,29 @@ def parse_sse(lines: Iterable[str]) -> Iterator[StreamEvent]:
             data = line[len("data:") :].strip()
         elif not line.strip():
             if kind in KINDS and data:
-                yield StreamEvent(cast(Literal["token", "done", "error"], kind), json.loads(data))
+                yield StreamEvent(
+                    cast(Literal["token", "result", "done", "error"], kind), json.loads(data)
+                )
             kind, data = "", ""
 
 
 STREAM_BROKE = "The connection to the assistant dropped. Please try again."
 
 
-def reply_tokens(events: Iterable[StreamEvent]) -> Iterator[str]:
-    """Texts for st.write_stream: tokens as they come, an error's message, stop at done."""
+def reply_tokens(
+    events: Iterable[StreamEvent], cards: list[dict[str, Any]] | None = None
+) -> Iterator[str]:
+    """Texts for st.write_stream: tokens as they come, an error's message, stop at done.
+
+    `result` events are not text: their cards are appended to `cards` for the caller to draw.
+    """
     try:
         for event in events:
             if event.kind == "token":
                 yield event.data["text"]
+            elif event.kind == "result":
+                if cards is not None:
+                    cards.append(event.data)
             elif event.kind == "error":
                 yield event.data["message"]
                 return
@@ -74,9 +84,20 @@ class ApiClient:
         """The model kind the API runs ("demo" or "openrouter")."""
         return str(self._get("/health")["model"])
 
-    def history(self, conversation_id: str) -> list[dict[str, str]]:
-        messages: list[dict[str, str]] = self._get(f"/conversations/{conversation_id}")["messages"]
+    def history(self, conversation_id: str) -> list[dict[str, Any]]:
+        """Items `{role, text, card}`; `card` is a card dict or None."""
+        messages: list[dict[str, Any]] = self._get(f"/conversations/{conversation_id}")["messages"]
         return messages
+
+    def get_profile(self) -> dict[str, Any]:
+        profile: dict[str, Any] = self._get("/profile")
+        return profile
+
+    def put_profile(self, **fields: Any) -> dict[str, Any]:
+        response = httpx.put(f"{self.base_url}/profile", json=fields, timeout=10)
+        response.raise_for_status()
+        profile: dict[str, Any] = response.json()
+        return profile
 
     def send(self, conversation_id: str, text: str) -> Iterator[StreamEvent]:
         url = f"{self.base_url}/conversations/{conversation_id}/messages"

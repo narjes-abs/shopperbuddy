@@ -1,0 +1,63 @@
+"""Profile: one Shopper's saved settings, kept in the app SQLite file."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import closing
+from dataclasses import dataclass
+from pathlib import Path
+
+MIN_LEVEL = 1
+MAX_LEVEL = 5
+
+
+@dataclass(frozen=True)
+class Profile:
+    """assumption_level: 1 ask more .. 5 assume more."""
+
+    assumption_level: int = 3
+    held_benefit_ids: tuple[str, ...] = ()
+    benefits_answered: bool = False
+
+    def __post_init__(self) -> None:
+        if not MIN_LEVEL <= self.assumption_level <= MAX_LEVEL:
+            raise ValueError(
+                f"assumption_level must be {MIN_LEVEL}..{MAX_LEVEL}, got {self.assumption_level}"
+            )
+
+
+class ProfileStore:
+    """Table `profile(key, value)` holding JSON values; one Shopper, no login."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def _connect(self) -> sqlite3.Connection:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(self._path)
+        conn.execute("CREATE TABLE IF NOT EXISTS profile (key TEXT PRIMARY KEY, value TEXT)")
+        return conn
+
+    def load(self) -> Profile:
+        with closing(self._connect()) as conn:
+            stored = {k: json.loads(v) for k, v in conn.execute("SELECT key, value FROM profile")}
+        defaults = Profile()
+        return Profile(
+            assumption_level=stored.get("assumption_level", defaults.assumption_level),
+            held_benefit_ids=tuple(stored.get("held_benefit_ids", defaults.held_benefit_ids)),
+            benefits_answered=stored.get("benefits_answered", defaults.benefits_answered),
+        )
+
+    def save(self, profile: Profile) -> None:
+        rows = {
+            "assumption_level": profile.assumption_level,
+            "held_benefit_ids": list(profile.held_benefit_ids),
+            "benefits_answered": profile.benefits_answered,
+        }
+        with closing(self._connect()) as conn, conn:
+            conn.executemany(
+                "INSERT INTO profile (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [(k, json.dumps(v)) for k, v in rows.items()],
+            )

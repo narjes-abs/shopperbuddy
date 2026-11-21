@@ -41,6 +41,8 @@ Entry format: skill, what it created or set, why.
 | 15 | `stack-build` | `src/shopperbuddy/{config,chat_models,agent,api}.py`, `config/shopperbuddy.toml`, `design/tokens.json`, `scripts/build_theme.py`, `clients/streamlit/`, `scripts/dev.sh`, `README.md`, `.env.example` | One command (`scripts/dev.sh`) runs API + Streamlit; Demo model answers when no key is set. |
 | 16 | `stack-verify`, `stack-review` | 48 tests, mypy clean; acceptance 26/26; review ready (R1, R2 fixed; R3 to R6 open, Nice to have) | Fresh evidence and an outside reviewer before the branch ends. |
 | 17 | `stack-pr`, `stack-learn` (short) | Branch kept (no push); push and PR commands prepared in the local handoff; `docs/agents/lessons-seen.md` with 6 lessons | Owner asleep: remote writes wait for the owner; mistakes logged so a repeat becomes a proposal. |
+| 18 | `my-stack` (P1 Feature, Normal), `stack-clarify`, `stack-design`, `stack-plan`, `stack-build` | Branch `feat/flow-screens`: sample catalog, result cards, profile store, `deal_search` and `discover` tools, Demo model routing, `result` SSE event and `/profile`, cards and dialogs in Streamlit; `GLOSSARY.md`: Sample catalog, Result card, Compare grid, Quick question | Owner liked the phone flow draft and asked for all of it; built on sample data so it runs without a key. |
+| 19 | `stack-verify`, `stack-review`, `stack-pr`, `stack-learn` (short) | 143 tests, mypy clean, acceptance 59/61 (2 n/a), no security findings; review ready in round 2 (R1 to R3 fixed, R4 open); branch kept, push and PR commands in the local handoff; 3 lines in `docs/agents/lessons-seen.md`, 1 proposal | Fresh evidence and an outside reviewer before the branch ends; remote writes wait for the owner. |
 
 ## Planned next (not done yet)
 

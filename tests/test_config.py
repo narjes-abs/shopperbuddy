@@ -52,6 +52,22 @@ def test_relative_threads_path_resolves_against_repo_root(tmp_path: Path) -> Non
     assert settings.threads_path == tmp_path / "data" / "threads.sqlite"
 
 
+def test_app_path_defaults_to_data_app_sqlite_when_not_configured(tmp_path: Path) -> None:
+    settings = load_settings(write_config(tmp_path), env={})
+    assert settings.app_path == tmp_path / "data" / "app.sqlite"
+
+
+def test_app_path_reads_paths_app(tmp_path: Path) -> None:
+    text = TOML.replace("[paths]\n", '[paths]\napp = "var/other.sqlite"\n')
+    settings = load_settings(write_config(tmp_path, text), env={})
+    assert settings.app_path == tmp_path / "var" / "other.sqlite"
+
+
+def test_default_config_file_has_app_path() -> None:
+    settings = load_settings(env={})
+    assert settings.app_path.parts[-2:] == ("data", "app.sqlite")
+
+
 def test_missing_model_name_names_the_key(tmp_path: Path) -> None:
     text = TOML.replace('name = "openai/gpt-4o-mini"\n', "")
     with pytest.raises(ValueError, match=r"model\.name"):

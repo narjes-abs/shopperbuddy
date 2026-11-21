@@ -1,0 +1,131 @@
+"""Sample catalog: products, shops, offers and benefits, read from packaged JSON."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from importlib import resources
+from typing import Any, cast
+
+from shopperbuddy import pricing
+
+
+@dataclass(frozen=True)
+class Product:
+    id: str
+    name: str
+    aliases: tuple[str, ...]
+    category: str
+    icon: str
+    tint: int
+    metrics: dict[str, int]
+
+
+@dataclass(frozen=True)
+class Shop:
+    id: str
+    name: str
+    url: str
+
+
+@dataclass(frozen=True)
+class CatalogOffer:
+    offer: pricing.Offer
+    delivery_days: int
+
+
+@dataclass(frozen=True)
+class Catalog:
+    currency: str
+    country: str
+    categories: dict[str, dict[str, object]]
+    products: tuple[Product, ...]
+    shops: tuple[Shop, ...]
+    offers: tuple[CatalogOffer, ...]
+    deals: tuple[pricing.Benefit, ...]
+    shop_benefits: tuple[pricing.Benefit, ...]
+    stacking_rules: dict[str, pricing.StackingRule]
+
+    def find_product(self, text: str) -> Product | None:
+        """Match id, name or alias, case-insensitive, also inside a longer text."""
+        needle = text.casefold()
+        best: tuple[int, Product] | None = None
+        for product in self.products:
+            for name in (product.id, product.name, *product.aliases):
+                if name.casefold() in needle and (best is None or len(name) > best[0]):
+                    best = (len(name), product)
+        return best[1] if best else None
+
+    def find_category(self, text: str) -> str | None:
+        """First category with a keyword that is a substring of `text`."""
+        needle = text.casefold()
+        for category, spec in self.categories.items():
+            keywords = cast("list[str]", spec["keywords"])
+            if any(k.casefold() in needle for k in keywords):
+                return category
+        return None
+
+    def offers_for(self, product_id: str) -> tuple[CatalogOffer, ...]:
+        return tuple(o for o in self.offers if o.offer.product_id == product_id)
+
+    def shop(self, name: str) -> Shop:
+        for shop in self.shops:
+            if shop.name == name:
+                return shop
+        raise KeyError(name)
+
+
+def _benefit(raw: dict[str, Any]) -> pricing.Benefit:
+    return pricing.Benefit(
+        id=raw["id"],
+        name=raw["name"],
+        kind=raw["kind"],
+        shop=raw.get("shop"),
+        amount=Decimal(raw.get("amount", "0")),
+        rate=Decimal(raw.get("rate", "0")),
+        point_value=Decimal(raw.get("point_value", "0")),
+    )
+
+
+def load_catalog() -> Catalog:
+    """Read the packaged `sample_catalog.json`."""
+    text = resources.files("shopperbuddy").joinpath("sample_catalog.json").read_text("utf-8")
+    raw = json.loads(text)
+    return Catalog(
+        currency=raw["currency"],
+        country=raw["country"],
+        categories=raw["categories"],
+        products=tuple(
+            Product(
+                id=p["id"],
+                name=p["name"],
+                aliases=tuple(p["aliases"]),
+                category=p["category"],
+                icon=p["icon"],
+                tint=p["tint"],
+                metrics=p["metrics"],
+            )
+            for p in raw["products"]
+        ),
+        shops=tuple(Shop(s["id"], s["name"], s["url"]) for s in raw["shops"]),
+        offers=tuple(
+            CatalogOffer(
+                offer=pricing.Offer(
+                    product_id=o["product_id"],
+                    shop=o["shop"],
+                    price=Decimal(o["price"]),
+                    shipping=Decimal(o["shipping"]),
+                    found_on=date.fromisoformat(o["found_on"]),
+                ),
+                delivery_days=o["delivery_days"],
+            )
+            for o in raw["offers"]
+        ),
+        deals=tuple(_benefit(d) for d in raw["deals"]),
+        shop_benefits=tuple(_benefit(b) for b in raw["shop_benefits"]),
+        stacking_rules={
+            k: pricing.StackingRule(frozenset(v)) for k, v in raw["stacking_rules"].items()
+        },
+    )

@@ -1,0 +1,95 @@
+"""The tool-calling graph: scripted model calls tools, ToolMessages carry card JSON."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Sequence
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pytest
+from conftest import ScriptedChatModel, tool_call
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.errors import GraphRecursionError
+
+from shopperbuddy.agent import build_graph
+from shopperbuddy.catalog import load_catalog
+from shopperbuddy.profile import Profile, ProfileStore
+from shopperbuddy.tools import make_tools
+
+FINAL: str | AIMessage = "Done for now"
+
+
+def run(
+    tmp_path: Path, script: Sequence[str | AIMessage], profile: Profile, limit: int = 10
+) -> list[BaseMessage]:
+    store = ProfileStore(tmp_path / "app.sqlite")
+    store.save(profile)
+    tools = make_tools(load_catalog(), store, lambda: date(2026, 11, 21))
+    graph = build_graph(ScriptedChatModel(script=list(script)), InMemorySaver(), "Test prompt.", tools)
+    config: RunnableConfig = {"configurable": {"thread_id": "t"}, "recursion_limit": limit}
+    state: dict[str, Any] = asyncio.run(
+        graph.ainvoke({"messages": [("user", "hello")]}, config)
+    )
+    messages: list[BaseMessage] = state["messages"]
+    return messages
+
+
+def tool_messages(messages: list[BaseMessage]) -> list[ToolMessage]:
+    return [m for m in messages if isinstance(m, ToolMessage)]
+
+
+def test_deal_search_returns_a_deal_card_then_the_final_text(tmp_path: Path) -> None:
+    script = [tool_call("deal_search", {"product": "Sony WH-1000XM5"}), FINAL]
+    messages = run(tmp_path, script, Profile(benefits_answered=True))
+    (tool_message,) = tool_messages(messages)
+    card = json.loads(str(tool_message.content))
+    assert card["type"] == "deal"
+    assert card["best"]["shop"] == "AudioHub"
+    assert card["best"]["total_cost"] == "268.99"
+    assert messages[-1].content == FINAL
+
+
+def test_discover_returns_a_compare_card_with_four_items(tmp_path: Path) -> None:
+    script = [tool_call("discover", {"need": "Headphones for flights", "budget": "300"}), FINAL]
+    messages = run(tmp_path, script, Profile(benefits_answered=True))
+    (tool_message,) = tool_messages(messages)
+    card = json.loads(str(tool_message.content))
+    assert card["type"] == "compare"
+    assert len(card["items"]) == 4
+
+
+def test_unknown_product_returns_a_none_result(tmp_path: Path) -> None:
+    script = [tool_call("deal_search", {"product": "Zorblax 9000"}), FINAL]
+    messages = run(tmp_path, script, Profile(benefits_answered=True))
+    (tool_message,) = tool_messages(messages)
+    assert json.loads(str(tool_message.content)) == {
+        "type": "none",
+        "message": "Not in the sample catalog.",
+    }
+
+
+def test_unanswered_profile_gets_a_question_card(tmp_path: Path) -> None:
+    script = [tool_call("deal_search", {"product": "Sony WH-1000XM5"}), FINAL]
+    messages = run(tmp_path, script, Profile())
+    (tool_message,) = tool_messages(messages)
+    assert json.loads(str(tool_message.content))["type"] == "question"
+
+
+def test_discover_without_a_budget_is_allowed(tmp_path: Path) -> None:
+    script = [tool_call("discover", {"need": "Headphones for flights"}), FINAL]
+    messages = run(tmp_path, script, Profile(benefits_answered=True))
+    (tool_message,) = tool_messages(messages)
+    assert json.loads(str(tool_message.content))["type"] == "compare"
+
+
+def test_recursion_limit_still_stops_a_tool_loop(tmp_path: Path) -> None:
+    script: list[str | AIMessage] = [
+        tool_call("deal_search", {"product": "Zorblax"}, f"c{i}") for i in range(20)
+    ]
+    with pytest.raises(GraphRecursionError):
+        run(tmp_path, script, Profile(benefits_answered=True), limit=4)

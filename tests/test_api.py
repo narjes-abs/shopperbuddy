@@ -7,10 +7,10 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from conftest import ScriptedChatModel
 from fastapi.testclient import TestClient
 from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import BaseMessage
 from langchain_core.outputs import ChatGenerationChunk, ChatResult
 
@@ -27,12 +27,13 @@ def make_settings(tmp_path: Path) -> Settings:
         system_prompt="You are a test assistant.",
         iteration_limit=5,
         threads_path=tmp_path / "data" / "threads.sqlite",
+        app_path=tmp_path / "data" / "app.sqlite",
         model_api_key=None,
     )
 
 
-def fake_model(reply: str = REPLY) -> GenericFakeChatModel:
-    return GenericFakeChatModel(messages=iter([reply]))
+def fake_model(reply: str = REPLY) -> ScriptedChatModel:
+    return ScriptedChatModel(script=[reply])
 
 
 def parse_sse(body: str) -> list[tuple[str, dict[str, Any]]]:
@@ -70,8 +71,8 @@ def test_history_survives_a_restart_on_the_same_threads_file(tmp_path: Path) -> 
     assert response.json() == {
         "conversation_id": "c1",
         "messages": [
-            {"role": "shopper", "text": "hi"},
-            {"role": "assistant", "text": REPLY},
+            {"role": "shopper", "text": "hi", "card": None},
+            {"role": "assistant", "text": REPLY, "card": None},
         ],
     }
     assert unknown.status_code == 200
@@ -91,6 +92,9 @@ class RaisingChatModel(BaseChatModel):
     @property
     def _llm_type(self) -> str:
         return "raising"
+
+    def bind_tools(self, tools: Any, **kwargs: Any) -> RaisingChatModel:
+        return self
 
     def _generate(
         self,

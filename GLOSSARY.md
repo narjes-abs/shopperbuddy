@@ -101,5 +101,21 @@ One chat thread between a shopper and the assistant, identified by a conversatio
 _Avoid_: Thread (in product text), session, chat log
 
 **Demo model**:
-A scripted stand-in for the language model that the app uses when no model key is set, so the app can run and be shown; it never names products or prices.
+A scripted stand-in for the language model that the app uses when no model key is set, so the app can run and be shown; it routes to the tools by fixed rules and never writes products or prices in its own text.
 _Avoid_: Mock mode, offline model
+
+**Sample catalog**:
+The invented catalog shipped with the app (3 categories, 10 products, 6 shops) that tools search until real shop data exists; the app labels it "Sample data".
+_Avoid_: Test data, fake shop
+
+**Result card**:
+A structured answer a tool returns (deal card, compare card or quick question) that the client draws under the assistant's sentence; every number on it comes from code, not the model.
+_Avoid_: Widget, rich reply
+
+**Compare grid**:
+The Discovery result card: one tile per product with its total cost and metric chips, the best fit marked.
+_Avoid_: Product list, gallery
+
+**Quick question**:
+A result card that asks the shopper one thing (for example which discounts they hold) before a total cost can be right; its choices are buttons.
+_Avoid_: Prompt, form

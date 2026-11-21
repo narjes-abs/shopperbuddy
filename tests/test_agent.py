@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from conftest import ScriptedChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
@@ -21,14 +21,12 @@ def test_conversation_survives_reopening_the_threads_file(tmp_path: Path) -> Non
 
     async def turn() -> None:
         async with AsyncSqliteSaver.from_conn_string(db) as saver:
-            graph = build_graph(
-                GenericFakeChatModel(messages=iter(["Hi shopper"])), saver, PROMPT
-            )
+            graph = build_graph(ScriptedChatModel(script=["Hi shopper"]), saver, PROMPT, [])
             await graph.ainvoke({"messages": [HumanMessage("hello")]}, config)
 
     async def reopen() -> list[object]:
         async with AsyncSqliteSaver.from_conn_string(db) as saver:
-            graph = build_graph(GenericFakeChatModel(messages=iter([])), saver, PROMPT)
+            graph = build_graph(ScriptedChatModel(script=[]), saver, PROMPT, [])
             state = await graph.aget_state(config)
             return list(state.values["messages"])
 

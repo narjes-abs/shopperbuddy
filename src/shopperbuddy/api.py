@@ -6,6 +6,9 @@ import json
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import date
+from functools import cache
 from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, Path, Request
@@ -14,11 +17,15 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-from pydantic import BaseModel, StringConstraints
+from langchain_core.messages import ToolMessage
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from shopperbuddy.agent import build_graph
+from shopperbuddy.catalog import load_catalog
 from shopperbuddy.chat_models import ModelKind, make_chat_model
 from shopperbuddy.config import Settings, load_settings
+from shopperbuddy.profile import MAX_LEVEL, MIN_LEVEL, Profile, ProfileStore
+from shopperbuddy.tools import make_tools
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +41,61 @@ class MessageIn(BaseModel):
 class HistoryItem(BaseModel):
     role: Literal["shopper", "assistant"]
     text: str
+    card: dict[str, Any] | None = None
+
+
+class BenefitOut(BaseModel):
+    id: str
+    name: str
+    shop: str | None
+
+
+class ProfileOut(BaseModel):
+    assumption_level: int
+    held_benefit_ids: list[str]
+    benefits_answered: bool
+    available_benefits: list[BenefitOut]
+    country: str
+    currency: str
+
+
+@cache
+def known_benefit_ids() -> frozenset[str]:
+    # shortcut: the packaged catalog is the only source, so one read per process is enough
+    return frozenset(b.id for b in load_catalog().shop_benefits)
+
+
+class ProfileIn(BaseModel):
+    """Any subset of the settings; unknown fields and unknown benefit ids are rejected (422)."""
+
+    model_config = ConfigDict(extra="forbid")
+    assumption_level: Annotated[int, Field(ge=MIN_LEVEL, le=MAX_LEVEL, strict=True)] | None = None
+    held_benefit_ids: list[str] | None = None
+    benefits_answered: bool | None = None
+
+    @field_validator("held_benefit_ids")
+    @classmethod
+    def known_ids(cls, ids: list[str] | None) -> list[str] | None:
+        unknown = sorted(set(ids or []) - known_benefit_ids())
+        if unknown:
+            raise ValueError(f"unknown benefit ids: {unknown}")
+        return None if ids is None else list(dict.fromkeys(ids))
+
+
+CARD_TYPES = {"deal", "question", "compare"}
+
+
+def card_of(message: object) -> dict[str, Any] | None:
+    """The card a tool result carries, or None (a 'none' result or non-JSON is no card)."""
+    if not isinstance(message, ToolMessage) or not isinstance(message.content, str):
+        return None
+    try:
+        data = json.loads(message.content)
+    except ValueError:
+        return None
+    if isinstance(data, dict) and data.get("type") in CARD_TYPES:
+        return data
+    return None
 
 
 class HistoryOut(BaseModel):
@@ -57,16 +119,31 @@ def create_app(
 ) -> FastAPI:
     """Build the app. With no model given, `make_chat_model(settings)` picks one."""
     settings = settings or load_settings()
+    catalog = load_catalog()
     if model is None:
-        model, model_kind = make_chat_model(settings)
+        model, model_kind = make_chat_model(settings, catalog)
     kind: ModelKind = model_kind or "demo"
     chat_model = model
+    profile_store = ProfileStore(settings.app_path)
+
+    def profile_out(profile: Profile) -> ProfileOut:
+        return ProfileOut(
+            assumption_level=profile.assumption_level,
+            held_benefit_ids=list(profile.held_benefit_ids),
+            benefits_answered=profile.benefits_answered,
+            available_benefits=[
+                BenefitOut(id=b.id, name=b.name, shop=b.shop) for b in catalog.shop_benefits
+            ],
+            country=catalog.country,
+            currency=catalog.currency,
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.threads_path.parent.mkdir(parents=True, exist_ok=True)
+        tools = make_tools(catalog, profile_store, date.today)
         async with AsyncSqliteSaver.from_conn_string(str(settings.threads_path)) as saver:
-            app.state.graph = build_graph(chat_model, saver, settings.system_prompt)
+            app.state.graph = build_graph(chat_model, saver, settings.system_prompt, tools)
             yield
 
     app = FastAPI(lifespan=lifespan)
@@ -86,7 +163,10 @@ def create_app(
                 async for chunk, meta in graph.astream(
                     {"messages": [HumanMessage(body.text)]}, config, stream_mode="messages"
                 ):
-                    if (
+                    if meta.get("langgraph_node") == "tools":
+                        if (card := card_of(chunk)) is not None:
+                            yield sse("result", card)
+                    elif (
                         meta.get("langgraph_node") == "assistant"
                         and isinstance(chunk, AIMessageChunk)
                         and isinstance(chunk.content, str)
@@ -105,12 +185,30 @@ def create_app(
     async def history(conversation_id: ConversationId, request: Request) -> HistoryOut:
         config: RunnableConfig = {"configurable": {"thread_id": conversation_id}}
         state = await request.app.state.graph.aget_state(config)
-        messages = [
-            HistoryItem(role="shopper" if isinstance(m, HumanMessage) else "assistant", text=text)
-            for m in state.values.get("messages", [])
-            if isinstance(m, HumanMessage | AIMessage) and (text := str(m.content))
-        ]
+        messages: list[HistoryItem] = []
+        for m in state.values.get("messages", []):
+            if (card := card_of(m)) is not None:
+                messages.append(HistoryItem(role="assistant", text="", card=card))
+            elif isinstance(m, HumanMessage | AIMessage) and (text := str(m.content)):
+                if isinstance(m, HumanMessage):
+                    messages.append(HistoryItem(role="shopper", text=text))
+                else:
+                    messages.append(HistoryItem(role="assistant", text=text))
         return HistoryOut(conversation_id=conversation_id, messages=messages)
+
+    @app.get("/profile")
+    async def get_profile() -> ProfileOut:
+        return profile_out(profile_store.load())
+
+    @app.put("/profile")
+    async def put_profile(body: ProfileIn) -> ProfileOut:
+        current = profile_store.load()
+        changes = body.model_dump(exclude_none=True)
+        if "held_benefit_ids" in changes:
+            changes["held_benefit_ids"] = tuple(changes["held_benefit_ids"])
+        updated = replace(current, **changes)
+        profile_store.save(updated)
+        return profile_out(updated)
 
     @app.get("/health")
     async def health() -> HealthOut:

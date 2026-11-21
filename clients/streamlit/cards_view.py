@@ -1,0 +1,125 @@
+"""Draw the API's cards (deal, question, compare). Catalog text is untrusted: escape it (spec)."""
+
+from __future__ import annotations
+
+from datetime import date
+from html import escape
+from typing import Any
+
+import streamlit as st
+
+SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£"}
+
+
+def money(amount: str, currency: str) -> str:
+    return f"{SYMBOLS.get(currency, currency + ' ')}{amount}"
+
+
+def weekday(iso_date: str) -> str:
+    return f"{date.fromisoformat(iso_date):%a}"
+
+
+def day_month(iso_date: str) -> str:
+    d = date.fromisoformat(iso_date)
+    return f"{d.day} {d:%b}"
+
+
+def chips_html(chips: list[str], warn: list[str] | None = None) -> str:
+    out = [f'<span class="sb-chip">{escape(c)}</span>' for c in chips]
+    out += [f'<span class="sb-chip sb-chip--warn">{escape(c)}</span>' for c in warn or []]
+    return "".join(out)
+
+
+def deal_card_html(card: dict[str, Any]) -> str:
+    best = card["best"]
+    warn = ["Stacking not confirmed"] if card["unconfirmed_stacking"] else []
+    return (
+        '<div class="sb-card">'
+        f'<div class="sb-card__label">Total cost · {escape(card["product"]["name"])}</div>'
+        f'<div class="sb-total">{escape(money(best["total_cost"], card["currency"]))}</div>'
+        f'<div class="sb-meta">{escape(best["shop"])} · arrives {weekday(best["arrives_on"])}'
+        f" · price from {day_month(best['found_on'])}</div>"
+        f"<div>{chips_html(card['chips'], warn)}</div>"
+        "</div>"
+    )
+
+
+def next_best_html(card: dict[str, Any]) -> str:
+    runner = card["runner_up"]
+    if not runner:
+        return ""
+    total = money(runner["total_cost"], card["currency"])
+    return (
+        f'<div class="sb-next">Next best: {escape(runner["shop"])} {escape(total)}, '
+        f"arrives {weekday(runner['arrives_on'])}.</div>"
+    )
+
+
+def compare_tile_html(item: dict[str, Any], currency: str) -> str:
+    product = item["product"]
+    warn = ["Over budget"] if item["over_budget"] else []
+    best = item["best_fit"]
+    badge = '<span class="sb-best">Best fit</span>' if best else ""
+    return (
+        f'<div class="sb-tile{" sb-tile--best" if best else ""}">'
+        f"{badge}"
+        f'<div class="sb-thumb sb-thumb--{int(product["tint"])}">{escape(product["icon"])}</div>'
+        f"<div><b>{escape(product['name'])}</b></div>"
+        f"<div>{chips_html([c for c in item['chips'] if c not in warn], warn)}</div>"
+        f'<div class="sb-total" style="font-size:20px">'
+        f"{escape(money(item['total_cost'], currency))}</div>"
+        "</div>"
+    )
+
+
+def _safe_url(url: str) -> bool:
+    return url.startswith(("https://", "http://"))
+
+
+def render_deal(card: dict[str, Any], key: str) -> None:
+    from dialogs import details_dialog  # dialogs imports this module's helpers
+
+    st.markdown(deal_card_html(card), unsafe_allow_html=True)
+    best = card["best"]
+    if _safe_url(best["url"]):
+        st.link_button(f"Go to {best['shop']}", best["url"], width="stretch")
+    if st.button("How is this calculated? ›", key=f"{key}-how"):
+        details_dialog(card)
+    st.markdown(next_best_html(card), unsafe_allow_html=True)
+
+
+def render_compare(card: dict[str, Any], key: str) -> None:
+    from dialogs import details_dialog  # dialogs imports this module's helpers
+
+    items = card["items"]
+    for start in range(0, len(items), 2):
+        for offset, (column, item) in enumerate(zip(st.columns(2), items[start : start + 2])):
+            column.markdown(compare_tile_html(item, card["currency"]), unsafe_allow_html=True)
+            if column.button("Details ›", key=f"{key}-details-{start + offset}"):
+                details_dialog(item)
+
+
+def render_question(card: dict[str, Any], key: str, active: bool) -> dict[str, Any] | None:
+    """The question text, then (only while it is the open question) one button per choice.
+
+    Returns the clicked choice, if any. `key` must be unique on the page.
+    """
+    st.markdown(escape(card["text"]))
+    if not active:
+        return None
+    for index, choice in enumerate(card["choices"]):
+        if st.button(choice["label"], key=f"{key}-choice-{index}"):
+            clicked: dict[str, Any] = choice
+            return clicked
+    return None
+
+
+def render_card(card: dict[str, Any], key: str, active: bool = False) -> dict[str, Any] | None:
+    """Draw one card; returns the chosen question choice, else None."""
+    if card["type"] == "deal":
+        render_deal(card, key)
+    elif card["type"] == "compare":
+        render_compare(card, key)
+    elif card["type"] == "question":
+        return render_question(card, key, active)
+    return None

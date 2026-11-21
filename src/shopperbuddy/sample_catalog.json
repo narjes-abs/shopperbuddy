@@ -1,0 +1,101 @@
+{
+  "currency": "EUR",
+  "country": "DE",
+  "categories": {
+    "headphones": {
+      "keywords": ["headphones", "headphone", "earphones"],
+      "metrics": {
+        "noise_cancel": {"label": "noise cancelling", "max": 5},
+        "battery_h": {"label": "battery life", "max": 60, "unit": "h"},
+        "comfort": {"label": "comfort", "max": 5}
+      },
+      "default_metrics": ["noise_cancel", "comfort", "battery_h"],
+      "need_metrics": {
+        "flight": ["noise_cancel", "battery_h"],
+        "travel": ["noise_cancel", "battery_h"]
+      }
+    },
+    "running shoes": {
+      "keywords": ["running shoes", "running shoe", "trainers", "sneakers"],
+      "metrics": {
+        "cushioning": {"label": "cushioning", "max": 5},
+        "responsiveness": {"label": "responsiveness", "max": 5},
+        "durability": {"label": "durability", "max": 5}
+      },
+      "default_metrics": ["cushioning", "responsiveness", "durability"],
+      "need_metrics": {
+        "marathon": ["cushioning", "durability"],
+        "racing": ["responsiveness"]
+      }
+    },
+    "laptops": {
+      "keywords": ["laptop", "laptops", "notebook"],
+      "metrics": {
+        "performance": {"label": "performance", "max": 5},
+        "battery_h": {"label": "battery life", "max": 20, "unit": "h"},
+        "portability": {"label": "portability", "max": 5}
+      },
+      "default_metrics": ["performance", "battery_h", "portability"],
+      "need_metrics": {
+        "travel": ["battery_h", "portability"],
+        "work": ["performance", "battery_h"]
+      }
+    }
+  },
+  "products": [
+    {"id": "sony-wh1000xm5", "name": "Sony WH-1000XM5", "aliases": ["wh-1000xm5", "xm5"], "category": "headphones", "icon": "🎧", "tint": 1, "metrics": {"noise_cancel": 5, "battery_h": 30, "comfort": 4}},
+    {"id": "bose-qc-ultra", "name": "Bose QC Ultra", "aliases": ["quietcomfort ultra", "qc ultra"], "category": "headphones", "icon": "🎧", "tint": 2, "metrics": {"noise_cancel": 5, "battery_h": 24, "comfort": 5}},
+    {"id": "sennheiser-momentum-4", "name": "Sennheiser Momentum 4", "aliases": ["momentum 4"], "category": "headphones", "icon": "🎧", "tint": 3, "metrics": {"noise_cancel": 4, "battery_h": 60, "comfort": 4}},
+    {"id": "airpods-max", "name": "Apple AirPods Max", "aliases": ["airpods max"], "category": "headphones", "icon": "🎧", "tint": 4, "metrics": {"noise_cancel": 4, "battery_h": 20, "comfort": 3}},
+    {"id": "nike-pegasus-41", "name": "Nike Pegasus 41", "aliases": ["pegasus 41"], "category": "running shoes", "icon": "👟", "tint": 1, "metrics": {"cushioning": 4, "responsiveness": 3, "durability": 4}},
+    {"id": "asics-novablast-4", "name": "ASICS Novablast 4", "aliases": ["novablast 4"], "category": "running shoes", "icon": "👟", "tint": 2, "metrics": {"cushioning": 5, "responsiveness": 4, "durability": 3}},
+    {"id": "hoka-clifton-9", "name": "HOKA Clifton 9", "aliases": ["clifton 9"], "category": "running shoes", "icon": "👟", "tint": 3, "metrics": {"cushioning": 5, "responsiveness": 3, "durability": 4}},
+    {"id": "macbook-air-13-m3", "name": "MacBook Air 13 M3", "aliases": ["macbook air", "air m3"], "category": "laptops", "icon": "💻", "tint": 2, "metrics": {"performance": 4, "battery_h": 18, "portability": 5}},
+    {"id": "dell-xps-13", "name": "Dell XPS 13", "aliases": ["xps 13"], "category": "laptops", "icon": "💻", "tint": 3, "metrics": {"performance": 4, "battery_h": 12, "portability": 4}},
+    {"id": "lenovo-yoga-slim-7", "name": "Lenovo Yoga Slim 7", "aliases": ["yoga slim 7"], "category": "laptops", "icon": "💻", "tint": 4, "metrics": {"performance": 3, "battery_h": 14, "portability": 4}}
+  ],
+  "shops": [
+    {"id": "soundshop", "name": "SoundShop", "url": "https://example.com/soundshop"},
+    {"id": "audiohub", "name": "AudioHub", "url": "https://example.com/audiohub"},
+    {"id": "techmarkt", "name": "TechMarkt", "url": "https://example.com/techmarkt"},
+    {"id": "cityelectro", "name": "CityElectro", "url": "https://example.com/cityelectro"},
+    {"id": "runfast", "name": "RunFast", "url": "https://example.com/runfast"},
+    {"id": "shoebox", "name": "ShoeBox", "url": "https://example.com/shoebox"}
+  ],
+  "offers": [
+    {"product_id": "sony-wh1000xm5", "shop": "SoundShop", "price": "299.00", "shipping": "0.00", "delivery_days": 2, "found_on": "2026-11-21"},
+    {"product_id": "sony-wh1000xm5", "shop": "AudioHub", "price": "279.00", "shipping": "4.99", "delivery_days": 3, "found_on": "2026-11-20"},
+    {"product_id": "sony-wh1000xm5", "shop": "TechMarkt", "price": "289.99", "shipping": "0.00", "delivery_days": 1, "found_on": "2026-11-21"},
+    {"product_id": "sony-wh1000xm5", "shop": "CityElectro", "price": "309.00", "shipping": "0.00", "delivery_days": 2, "found_on": "2026-11-19"},
+    {"product_id": "bose-qc-ultra", "shop": "SoundShop", "price": "279.00", "shipping": "0.00", "delivery_days": 2, "found_on": "2026-11-21"},
+    {"product_id": "bose-qc-ultra", "shop": "AudioHub", "price": "289.00", "shipping": "4.99", "delivery_days": 3, "found_on": "2026-11-20"},
+    {"product_id": "bose-qc-ultra", "shop": "TechMarkt", "price": "295.00", "shipping": "0.00", "delivery_days": 1, "found_on": "2026-11-21"},
+    {"product_id": "sennheiser-momentum-4", "shop": "AudioHub", "price": "249.00", "shipping": "4.99", "delivery_days": 3, "found_on": "2026-11-20"},
+    {"product_id": "sennheiser-momentum-4", "shop": "CityElectro", "price": "269.00", "shipping": "0.00", "delivery_days": 2, "found_on": "2026-11-19"},
+    {"product_id": "airpods-max", "shop": "TechMarkt", "price": "549.00", "shipping": "0.00", "delivery_days": 1, "found_on": "2026-11-21"},
+    {"product_id": "airpods-max", "shop": "CityElectro", "price": "559.00", "shipping": "0.00", "delivery_days": 2, "found_on": "2026-11-19"},
+    {"product_id": "airpods-max", "shop": "SoundShop", "price": "569.00", "shipping": "0.00", "delivery_days": 2, "found_on": "2026-11-21"},
+    {"product_id": "nike-pegasus-41", "shop": "RunFast", "price": "129.99", "shipping": "4.99", "delivery_days": 3, "found_on": "2026-11-21"},
+    {"product_id": "nike-pegasus-41", "shop": "ShoeBox", "price": "124.95", "shipping": "5.95", "delivery_days": 4, "found_on": "2026-11-20"},
+    {"product_id": "asics-novablast-4", "shop": "RunFast", "price": "149.95", "shipping": "0.00", "delivery_days": 2, "found_on": "2026-11-21"},
+    {"product_id": "asics-novablast-4", "shop": "ShoeBox", "price": "139.00", "shipping": "5.95", "delivery_days": 3, "found_on": "2026-11-20"},
+    {"product_id": "hoka-clifton-9", "shop": "RunFast", "price": "144.95", "shipping": "4.99", "delivery_days": 2, "found_on": "2026-11-21"},
+    {"product_id": "hoka-clifton-9", "shop": "ShoeBox", "price": "149.00", "shipping": "0.00", "delivery_days": 3, "found_on": "2026-11-20"},
+    {"product_id": "macbook-air-13-m3", "shop": "TechMarkt", "price": "1099.00", "shipping": "0.00", "delivery_days": 1, "found_on": "2026-11-21"},
+    {"product_id": "macbook-air-13-m3", "shop": "CityElectro", "price": "1119.00", "shipping": "0.00", "delivery_days": 2, "found_on": "2026-11-19"},
+    {"product_id": "dell-xps-13", "shop": "TechMarkt", "price": "999.00", "shipping": "0.00", "delivery_days": 2, "found_on": "2026-11-21"},
+    {"product_id": "dell-xps-13", "shop": "CityElectro", "price": "979.00", "shipping": "9.99", "delivery_days": 3, "found_on": "2026-11-19"},
+    {"product_id": "lenovo-yoga-slim-7", "shop": "CityElectro", "price": "899.00", "shipping": "0.00", "delivery_days": 2, "found_on": "2026-11-19"},
+    {"product_id": "lenovo-yoga-slim-7", "shop": "TechMarkt", "price": "929.00", "shipping": "0.00", "delivery_days": 1, "found_on": "2026-11-21"}
+  ],
+  "deals": [
+    {"id": "audiohub-blackweek", "name": "BLACKWEEK", "kind": "coupon", "shop": "AudioHub", "amount": "15.00"}
+  ],
+  "shop_benefits": [
+    {"id": "soundshop-student", "name": "Student discount", "kind": "coupon", "shop": "SoundShop", "amount": "40.00"}
+  ],
+  "stacking_rules": {
+    "audiohub-blackweek": [],
+    "soundshop-student": []
+  }
+}
