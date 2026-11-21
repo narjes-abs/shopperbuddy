@@ -1,0 +1,95 @@
+# ShopperBuddy
+
+An AI shopping assistant that helps a shopper decide what to buy and where to buy it for the lowest real cost.
+
+## Language
+
+### People and accounts
+
+**Shopper**:
+The person using the assistant.
+_Avoid_: User, customer, client
+
+**Shopper profile**:
+What the assistant knows about a shopper that was given once and persists across conversations: budget habits, preferences, and the account benefits they hold.
+_Avoid_: User settings, account
+
+**Account benefit**:
+Money-saving value a shopper holds outside any single purchase: cashback programs, coupons, loyalty or card points.
+_Avoid_: Discount, perk
+
+**Stacking rule**:
+A statement of which account benefits and coupons can be combined with a given benefit on one purchase.
+_Avoid_: Combination rule, exclusion
+
+### Things being bought
+
+**Product**:
+A specific item a shopper could buy, identified independently of any shop selling it.
+_Avoid_: Item, SKU, listing
+
+**Catalog**:
+The collection of products the assistant knows about, with their characteristics.
+_Avoid_: Inventory, database, knowledge base
+
+**Shop**:
+A place where a product can be bought.
+_Avoid_: Store, retailer, vendor, seller
+
+**Offer**:
+A shop's price and terms for one product at a point in time.
+_Avoid_: Listing, deal, price
+
+**Deal**:
+A price reduction a shop makes open to any shopper, such as a public coupon code or a sale; it needs no account benefit to use.
+_Avoid_: Promotion, discount, offer
+
+**Shop benefit**:
+A way a shop gives value back on a purchase (cashback, points) that counts only for a shopper holding the matching account benefit.
+_Avoid_: Perk, reward, shop deal
+
+### Judging products
+
+**Metric**:
+A criterion the shopper cares about when comparing products, such as quality or price.
+_Avoid_: Attribute, factor, filter
+
+**Default metric**:
+A metric assumed to matter to every shopper (for example quality and budget fit) unless the shopper says it does not.
+_Avoid_: Static metric, standard criterion
+
+**Dynamic metric**:
+A metric the assistant defines for a particular product category and the shopper's stated preferences.
+_Avoid_: Custom metric, learned metric
+
+### What the shopper asks for
+
+**Discovery**:
+The shopper names a need or product type and the assistant narrows what is good on the market, using the shopper's metrics.
+_Avoid_: Search, browse, research
+
+**Deal search**:
+The shopper has chosen a specific product and the assistant finds where to buy it for the lowest total cost, including account benefits.
+_Avoid_: Price comparison, checkout
+
+**Total cost**:
+What the shopper effectively pays for a product at a shop after shipping, coupons, cashback and points are applied.
+_Avoid_: Final price, net price
+
+### Remembering
+
+**Memory scope**:
+The level at which something the assistant learned applies: the whole shopper (profile), one product category, or one product.
+_Avoid_: Memory level, namespace
+
+**Cached deal**:
+A previously found best deal for a product, kept with the date it was found so it can be reused while still fresh.
+_Avoid_: Saved price, stored result
+
+**Assumption level**:
+A shopper-set range controlling how readily the assistant treats something it inferred about the shopper as true instead of asking; higher means it asks less.
+_Avoid_: Confidence threshold, trust slider, strictness
+
+**Correction**:
+The shopper's later fix to something the assistant remembered, which may move that memory to a different memory scope.
+_Avoid_: Override, edit

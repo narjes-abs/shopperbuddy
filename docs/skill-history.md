@@ -1,0 +1,47 @@
+# Skill history
+
+A running log of which skill was used on this project, in order, what it created or set, and why. It does not record what happened inside a skill run (the questions, answers or reasoning). Its purpose is to let a later builder session (for example poteto-mode) see how the project was set up and pick up from here.
+
+Entry format: skill, what it created or set, why.
+
+## Start here (for the builder)
+
+1. Read `intent.md` first: the goal, requirements, grading criteria and open decisions.
+2. Read `135.md`: the original course brief. It wins if it disagrees with `intent.md`.
+3. Read `GLOSSARY.md`, `docs/adr/` and `.scratch/<feature>/spec.md` once they exist (created by the steps marked "planned" below).
+4. Tickets live in `.scratch/<feature>/issues/`. Work them blockers-first.
+
+## Setup done without a skill
+
+| Order | Action | Created or set | Why |
+|---|---|---|---|
+| 0.1 | Connected the course repo | `git init`, remote `origin`, local `main` tracking `origin/main` | Submission goes through the course GitHub repo. Nothing has been pushed. |
+| 0.2 | Wrote the intent file | `intent.md` (goal, 5 requirements, grading, optional tasks, Sprint 3 concept notes, decisions table) | One place that says what is being built and what "done" means, from `135.md` and the Sprint 3 study notes. |
+| 0.3 | Enabled the Matt Pocock skills for this project only | `.claude/settings.local.json` (local, not for commit) | The plugin was installed but off globally; enabling it per project avoids touching global settings. |
+| 0.4 | Added project hints and graphify rules to `CLAUDE.md` | `## Hints` section; `## graphify` section via `graphify claude install` | Give every session a short map, the key rules (no LLM price math, API-first, fake-model tests, secrets) and graph-first lookups for faster development. |
+
+## Skills used, in order
+
+| # | Skill | Created or set | Why |
+|---|---|---|---|
+| 1 | `graphify` | `graphify-out/` (`graph.html`, `graph.json`, `GRAPH_REPORT.md`, manifest, cache) | Map the brief (`135.md`) into a knowledge graph to see its structure. Low value for now (one document); worth re-running with `--update` once code exists. Can be ignored or kept out of git. |
+| 2 | `mattpocock-skills:ask-matt` | Nothing | Chose the path from intent to spec: setup, then grill, then spec, then tickets, then implement. Skipped `/wayfinder` (project is not foggy) and `/triage` (no incoming issues). |
+| 3 | `mattpocock-skills:setup-matt-pocock-skills` | `CLAUDE.md` (`## Agent skills` block), `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, `docs/agents/domain.md` | Configure the engineering skills. Chosen: local markdown tracker (`.scratch/<feature>/`) so nothing is posted to the course repo; default triage labels; single-context glossary and ADRs at the repo root. |
+| 4 | `mattpocock-skills:grill-with-docs` (runs `grilling` and `domain-modeling`) | `GLOSSARY.md`; `docs/adr/0001-api-first-agent-backend.md`; `docs/adr/0002-price-math-in-code-with-stacking-rules-as-data.md`; `intent.md` section 2 filled and section 9 turned into "Decisions made" | Settled the design tree: purpose (shopper assistant with Discovery and Deal search), Python + LangGraph + FastAPI with Streamlit as first client, data and memory design, 11 tools, security, optional tasks (long-term memory, security guard, LangSmith). Open items are listed at the end of `intent.md`. |
+| 5 | `mattpocock-skills:to-spec` | `.scratch/shopperbuddy-mvp/spec.md` (Status: ready-for-agent) | Turned the grilling into a buildable spec: 57 user stories, modules, 11 tools, API contract shape, two test seams (HTTP API with a fake model and seeded catalog; pricing module), and when to add live-model tests. Skipped `/prototype` (no question needed running code). |
+| 6 | `graphify` (`--update`) | `graphify-out/` refreshed: 97 nodes, 158 edges, 10 communities | Bring the knowledge graph up to date with the intent, glossary, ADRs, spec and setup docs. |
+| 7 | `mattpocock-skills:to-tickets` | `.scratch/shopperbuddy-mvp/issues/01-*.md` to `13-*.md` | Split the spec into 13 tracer-bullet tickets with blocking order. Owner added ticket 01 (UI style and design system, `ready-for-human`) so the look is decided before any UI is built; 02 (pricing module) has no blockers and can start in parallel. |
+| 8 | `mattpocock-skills:implement` (ticket 02) with `tdd` and `code-review` | Python project (`pyproject.toml`, uv, pytest, mypy strict), `src/shopperbuddy/pricing.py`, `tests/test_pricing.py` | Built the pricing module first because it has no blockers and holds the money rules (ADR 0002); review fixes applied, deferred items noted in the ticket. |
+| 9 | `mattpocock-skills:domain-modeling` | `GLOSSARY.md`: added **Deal** and **Shop benefit** | The pricing module takes deals and shop benefits as inputs; the code review found the terms undefined. |
+| 10 | `stack-setup` | Local only (git-ignored): `docs/agents/flow.md`, `.claude/rules/flow-project.md`, `CLAUDE.local.md` (`## Flow` block), `docs/work/`, mode hook in `.claude/settings.json`. Committed: `docs/agents/issue-tracker.md` and `triage-labels.md` updated, `.gitignore` | Tell the flow how this repo works: verify = pytest + mypy, base `main`, no deploy, tracker GitHub issues. The 13 MVP tickets get filed as issues #1 to #13. |
+| 11 | `graphify` (`--update`) | `graphify-out/` refreshed: 201 nodes, 365 edges, 22 communities | Bring the graph up to date with the pricing code, tickets, glossary and agent docs. |
+
+## Planned next (not done yet)
+
+| # | Skill | Will create | Why |
+|---|---|---|---|
+| 8 | `/implement` per ticket, with `/tdd`, then `/code-review` | The app code, tests, README | Build and review. The brief estimates 18 hours, so expect several sessions. |
+
+## How to keep this file current
+
+After every skill run on this project, add one row to "Skills used, in order" (next number, skill, what it created or set, why) and move it out of "Planned next". Keep it short. Do not paste the conversation.

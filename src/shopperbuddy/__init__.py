@@ -1,0 +1,1 @@
+"""ShopperBuddy: AI shopping assistant."""
