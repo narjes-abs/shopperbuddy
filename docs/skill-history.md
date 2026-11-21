@@ -35,6 +35,12 @@ Entry format: skill, what it created or set, why.
 | 9 | `mattpocock-skills:domain-modeling` | `GLOSSARY.md`: added **Deal** and **Shop benefit** | The pricing module takes deals and shop benefits as inputs; the code review found the terms undefined. |
 | 10 | `stack-setup` | Local only (git-ignored): `docs/agents/flow.md`, `.claude/rules/flow-project.md`, `CLAUDE.local.md` (`## Flow` block), `docs/work/`, mode hook in `.claude/settings.json`. Committed: `docs/agents/issue-tracker.md` and `triage-labels.md` updated, `.gitignore` | Tell the flow how this repo works: verify = pytest + mypy, base `main`, no deploy, tracker GitHub issues. The 13 MVP tickets get filed as issues #1 to #13. |
 | 11 | `graphify` (`--update`) | `graphify-out/` refreshed: 201 nodes, 365 edges, 22 communities | Bring the graph up to date with the pricing code, tickets, glossary and agent docs. |
+| 12 | `my-stack` (P1 Feature, Normal) | Worktree `.claude/worktrees/first-demo`, branch `feat/first-demo`, local task folder `docs/work/2026-11-21-first-demo/` | Build the first working demo (MVP ticket 03 plus the Calm Mint theme from 01) while the owner was away. |
+| 13 | `stack-clarify`, `stack-design` | `GLOSSARY.md`: **Conversation**, **Demo model**; ADR 0003 (SSE stream format, Proposed) | Fix the words and the API stream shape before code; FastAPI + SSE + AsyncSqliteSaver picked as a two-way door. |
+| 14 | `stack-plan` | 5 local tickets: config/models/graph, streaming API, design tokens, Streamlit client, run script | Thin slices under 400 lines each; plan check passed in round 2. |
+| 15 | `stack-build` | `src/shopperbuddy/{config,chat_models,agent,api}.py`, `config/shopperbuddy.toml`, `design/tokens.json`, `scripts/build_theme.py`, `clients/streamlit/`, `scripts/dev.sh`, `README.md`, `.env.example` | One command (`scripts/dev.sh`) runs API + Streamlit; Demo model answers when no key is set. |
+| 16 | `stack-verify`, `stack-review` | 48 tests, mypy clean; acceptance 26/26; review ready (R1, R2 fixed; R3 to R6 open, Nice to have) | Fresh evidence and an outside reviewer before the branch ends. |
+| 17 | `stack-pr`, `stack-learn` (short) | Branch kept (no push); push and PR commands prepared in the local handoff; `docs/agents/lessons-seen.md` with 6 lessons | Owner asleep: remote writes wait for the owner; mistakes logged so a repeat becomes a proposal. |
 
 ## Planned next (not done yet)
 

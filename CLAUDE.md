@@ -10,6 +10,7 @@ Read `intent.md` first: what is being built, requirements, grading, open decisio
 - Never let the LLM do price math or invent products/prices; total cost comes from the pricing module (ADR 0002).
 - Agent sits behind the HTTP API; Streamlit only calls the API (ADR 0001).
 - Tests: fake chat model + seeded sample catalog by default; live-model tests are opt-in.
+- Run the demo: `scripts/dev.sh` (API :8000, Streamlit :8501). UI colours come from `design/tokens.json`; regenerate with `uv run python scripts/build_theme.py`, never edit the generated theme files.
 - Secrets only in `.env` (never committed); developer settings in the config file, never in the app.
 - No push, PR or other remote write without the owner's yes.
 

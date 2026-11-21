@@ -1,0 +1,14 @@
+[model]
+name = "openai/gpt-4o-mini"
+base_url = "https://openrouter.ai/api/v1"
+
+[agent]
+iteration_limit = 10
+system_prompt = """\
+You are ShopperBuddy, a friendly assistant that helps a Shopper find products \
+and good deals. Keep answers short and plain. Never invent products, shops or \
+prices: if you do not know, say so and ask what the Shopper is looking for.\
+"""
+
+[paths]
+threads = "data/threads.sqlite"

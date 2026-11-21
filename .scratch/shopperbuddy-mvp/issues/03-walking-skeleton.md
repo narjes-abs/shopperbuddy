@@ -4,11 +4,11 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** ready-for-agent (built on branch `feat/first-demo`, reviewed ready; closes when that branch lands)
 
-- [ ] Python 3.12 project managed with `uv`; `.env.example` lists key names only
-- [ ] Config file holds model name, prompts and iteration limit
-- [ ] HTTP API accepts a message on a conversation and streams the reply
-- [ ] Streamlit talks only to the API (ADR 0001) and uses the design tokens
-- [ ] Conversation history persists in the threads SQLite file
-- [ ] API-seam test harness runs with a fake chat model, no network
+- [x] Python 3.12 project managed with `uv`; `.env.example` lists key names only
+- [x] Config file holds model name, prompts and iteration limit
+- [x] HTTP API accepts a message on a conversation and streams the reply
+- [x] Streamlit talks only to the API (ADR 0001) and uses the design tokens
+- [x] Conversation history persists in the threads SQLite file
+- [x] API-seam test harness runs with a fake chat model, no network

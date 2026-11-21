@@ -93,3 +93,13 @@ _Avoid_: Confidence threshold, trust slider, strictness
 **Correction**:
 The shopper's later fix to something the assistant remembered, which may move that memory to a different memory scope.
 _Avoid_: Override, edit
+
+### App
+
+**Conversation**:
+One chat thread between a shopper and the assistant, identified by a conversation id; its messages are short-term memory kept in the threads file.
+_Avoid_: Thread (in product text), session, chat log
+
+**Demo model**:
+A scripted stand-in for the language model that the app uses when no model key is set, so the app can run and be shown; it never names products or prices.
+_Avoid_: Mock mode, offline model
