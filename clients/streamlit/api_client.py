@@ -12,15 +12,19 @@ from typing import Any, Literal, cast
 import httpx
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
-KINDS = ("token", "result", "done", "error")
+KINDS = ("token", "result", "status", "done", "error")
 # Mirror the API's input rules (src/shopperbuddy/api.py) so the client never sends what it would reject.
 CONVERSATION_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 MAX_TEXT = 4000
+API_DOWN = (
+    "ShopperBuddy cannot reach its API right now. "
+    "Start it with scripts/dev.sh, then reload this page."
+)
 
 
 @dataclass(frozen=True)
 class StreamEvent:
-    kind: Literal["token", "result", "done", "error"]
+    kind: Literal["token", "result", "status", "done", "error"]
     data: dict[str, Any]
 
 
@@ -40,7 +44,8 @@ def parse_sse(lines: Iterable[str]) -> Iterator[StreamEvent]:
         elif not line.strip():
             if kind in KINDS and data:
                 yield StreamEvent(
-                    cast(Literal["token", "result", "done", "error"], kind), json.loads(data)
+                    cast(Literal["token", "result", "status", "done", "error"], kind),
+                    json.loads(data),
                 )
             kind, data = "", ""
 
@@ -53,19 +58,20 @@ def reply_tokens(
 ) -> Iterator[str]:
     """Texts for st.write_stream: tokens as they come, an error's message, stop at done.
 
-    `result` events are not text: their cards are appended to `cards` for the caller to draw.
+    `result` events are not text: their cards are appended to `cards` for the caller to draw
+    (a `none` result is no card). Other kinds, such as `status`, are skipped.
     """
     try:
         for event in events:
             if event.kind == "token":
                 yield event.data["text"]
             elif event.kind == "result":
-                if cards is not None:
+                if cards is not None and event.data.get("type") != "none":
                     cards.append(event.data)
             elif event.kind == "error":
                 yield event.data["message"]
                 return
-            else:
+            elif event.kind == "done":
                 return
     except httpx.HTTPError:
         yield STREAM_BROKE

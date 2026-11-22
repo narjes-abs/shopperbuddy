@@ -13,6 +13,8 @@ Read `intent.md` first: what is being built, requirements, grading, open decisio
 - Run the demo: `scripts/dev.sh` (API :8000, Streamlit :8501). UI colours come from `design/tokens.json`; regenerate with `uv run python scripts/build_theme.py`, never edit the generated theme files.
 - Secrets only in `.env` (never committed); developer settings in the config file, never in the app.
 - No push, PR or other remote write without the owner's yes.
+- A ticket that changes what the Streamlit client draws ends with screenshots of its screens at phone width (420 px), light and dark, looked at by eye before Done. AppTest checks text, not layout.
+- A Streamlit UI change is not Done until a headless-browser run of the real page shows it: AppTest runs no JavaScript and no sanitizer, and the browser can merge quick updates within one run. Save the screenshot or state log under the task's `evidence/`.
 
 ## Skill history
 

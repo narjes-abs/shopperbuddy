@@ -6,6 +6,7 @@ import json
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from functools import cache
 from importlib import resources
 from typing import Any, cast
 
@@ -89,8 +90,13 @@ def _benefit(raw: dict[str, Any]) -> pricing.Benefit:
     )
 
 
+@cache
 def load_catalog() -> Catalog:
-    """Read the packaged `sample_catalog.json`."""
+    """Read the packaged `sample_catalog.json` once per process.
+
+    shortcut: the packaged file is the only source and never changes at run time; the
+    catalog is read-only, so one shared instance is safe.
+    """
     text = resources.files("shopperbuddy").joinpath("sample_catalog.json").read_text("utf-8")
     raw = json.loads(text)
     return Catalog(

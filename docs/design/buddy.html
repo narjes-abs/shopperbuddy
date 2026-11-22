@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buddy Mascot</title>
+<!-- Buddy comes from the app's mascot module (one copy of the drawing). Serve the repo root:
+     uv run python -m http.server 8765, then open http://localhost:8765/docs/design/buddy.html -->
+<link rel="stylesheet" href="../../clients/streamlit/theme.css">
+<link rel="stylesheet" href="../../clients/streamlit/mascot/buddy.css">
+<style>
+  /* ---------------- page tokens ---------------- */
+  :root {
+    --bg: #f4faf6; --surface: #ffffff; --fg: #17302a; --muted: #5d746d; --line: #d6e8df;
+    --accent: #1f8a6b; --accent-fg: #ffffff; --bubble: #e6f4ee; --user: #1f8a6b; --user-fg: #ffffff;
+    --warn: #b26a00; --warn-bg: #fff1df; --glow: #d9f3e2;
+    --shadow: 0 1px 2px rgba(10,40,25,.06), 0 8px 24px rgba(10,40,25,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d1814; --surface: #14231d; --fg: #e3f1ec; --muted: #93aba3; --line: #25392f;
+      --accent: #4cc79f; --accent-fg: #06231a; --bubble: #1c3129; --user: #2c7a60; --user-fg: #eafff6;
+      --warn: #f0b24a; --warn-bg: #3a2d1d; --glow: #1b3527;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1814; --surface: #14231d; --fg: #e3f1ec; --muted: #93aba3; --line: #25392f;
+    --accent: #4cc79f; --accent-fg: #06231a; --bubble: #1c3129; --user: #2c7a60; --user-fg: #eafff6;
+    --warn: #f0b24a; --warn-bg: #3a2d1d; --glow: #1b3527;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+  }
+  :root { --sb-fg: var(--fg); }   /* mascot props follow this page's theme toggle */
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 16px 72px; }
+  header.top { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 21px; margin: 40px 0 6px; }
+  h3 { font-size: 16px; margin: 0 0 6px; }
+  .lede, .sub { margin: 0; color: var(--muted); max-width: 72ch; }
+  code { font: 12.5px/1.4 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bubble); padding: 1px 5px; border-radius: 6px; }
+  .btn { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; font-size: 14px; padding: 10px 18px; }
+  .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow); padding: 18px; }
+
+  .player { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; margin-top: 14px; }
+  @media (max-width: 820px) { .player { grid-template-columns: 1fr; } }
+  .stagebox { display: flex; flex-direction: column; gap: 12px; }
+  .bigstage { height: 330px; border-radius: 18px; display: grid; place-items: center; overflow: hidden;
+    background: radial-gradient(circle at 50% 62%, var(--glow) 0%, transparent 65%), var(--bg); }
+  .bigstage .gb { width: 210px; height: 210px; }
+  .nowline { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+  .nowline .state { font-size: 20px; font-weight: 700; }
+  .nowline .cue { font-size: 13px; color: var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .picker { display: flex; flex-wrap: wrap; gap: 6px; }
+  .picker .btn { padding: 5px 11px; font-size: 12.5px; }
+  .log { font: 12px/1.45 "JetBrains Mono", ui-monospace, Menlo, monospace; color: var(--muted); background: var(--bg); border-radius: 12px; padding: 8px 10px; height: 92px; overflow-y: auto; margin: 0; white-space: pre-wrap; }
+
+  .phone { border: 1px solid var(--line); border-radius: 28px; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; height: 600px; }
+  .ph-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--surface); font-weight: 700; font-size: 14px; }
+  .ph-head .gb { width: 32px; height: 32px; }
+  .ph-head .badge { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+  .ph-body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .ph-home { margin: auto; text-align: center; }
+  .ph-home .gb { width: 120px; height: 120px; margin: 0 auto; }
+  .ph-home h4 { margin: 8px 0 4px; font-size: 18px; }
+  .ph-home p { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .ph-input { margin: 10px; border: 1px solid var(--line); border-radius: 999px; padding: 9px 14px; font-size: 13px; background: var(--surface); color: var(--muted); min-height: 38px; }
+  .ph-input.typing { color: var(--fg); }
+  .msg-row { display: flex; gap: 8px; align-items: flex-end; }
+  .msg-row .gb { width: 40px; height: 40px; flex: none; }
+  .msg-row.user { justify-content: flex-end; }
+  .bub { background: var(--bubble); border-radius: 16px 16px 16px 4px; padding: 8px 11px; font-size: 13px; max-width: 240px; }
+  .user .bub { background: var(--user); color: var(--user-fg); border-radius: 16px 16px 4px 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .chip { font-size: 11.5px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 2px 9px; }
+  .chip.on { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+  .chip.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 5px; font-size: 11px; text-align: center; }
+  .tile b { display: block; font-size: 13px; }
+  .tile.best { border-color: var(--accent); }
+  .tile.over b { color: var(--warn); }
+  .total { font-size: 22px; font-weight: 700; color: var(--accent); }
+
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-top: 14px; }
+  .scard { display: flex; flex-direction: column; gap: 10px; }
+  .scard .num { font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .06em; }
+  .scard h3 { margin: 0; font-size: 18px; }
+  .scard .line { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .scard .stage { height: 190px; border-radius: 16px; display: grid; place-items: center; overflow: hidden; cursor: pointer;
+    background: radial-gradient(circle at 50% 64%, var(--glow) 0%, transparent 68%), var(--bg); }
+  .scard .stage .gb { width: 132px; height: 132px; }
+  .scard .row32 { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .scard .row32 .gb { width: 32px; height: 32px; }
+  .scard dl { margin: 0; display: grid; grid-template-columns: 62px 1fr; gap: 3px 8px; font-size: 12.5px; }
+  .scard dt { color: var(--muted); }
+  .scard dd { margin: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  .tbl { overflow-x: auto; padding: 6px 12px; margin-top: 12px; }
+  .ok { color: var(--accent); font-weight: 600; }
+  .gap { color: var(--warn); font-weight: 600; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Buddy, the ShopperBuddy mascot</h1>
+      <p class="lede">A cheerful deal-hunting piggy bank in the Kawaii style: pastel mint, soft 2 px outline, huge shiny eyes, tiny brows, ω mouth when happy, a gold price-tag earring and a coin slot. Fourteen states follow the chat. Press <b>Play the flow</b> to watch a whole conversation drive it through real app events, or pick any state. The build spec is <code>docs/design/buddy-spec.md</code>.</p>
+    </div>
+    <button class="btn" type="button" id="themeBtn">Theme: auto</button>
+  </header>
+
+  <h2>Play the flow</h2>
+  <p class="sub">The flow sends fake app events (home, typing, send, <code>result</code>, <code>token</code>, <code>done</code>) into the same small controller the app would use. The controller picks the state. The big pig, the 32 px header and the 40 px avatar all follow it.</p>
+  <div class="player">
+    <div class="panel stagebox">
+      <div class="bigstage"><span class="slot" data-size="210" data-role="big"></span></div>
+      <div class="nowline"><span class="state" id="nowState">Greet</span><span class="cue" id="nowCue"></span></div>
+      <div class="controls">
+        <button class="btn primary" type="button" id="playBtn">▶ Play the flow</button>
+        <button class="btn" type="button" id="stopBtn">Stop</button>
+      </div>
+      <div class="picker" id="picker" role="group" aria-label="Pick a state"></div>
+      <pre class="log" id="log" aria-label="Event log"></pre>
+    </div>
+    <div class="phone" aria-label="Sample chat">
+      <div class="ph-head"><span class="slot" data-size="32" data-role="head"></span>ShopperBuddy<span class="badge">Sample data</span></div>
+      <div class="ph-body" id="phBody"></div>
+      <div class="ph-input" id="phInput">Ask anything</div>
+    </div>
+  </div>
+
+  <h2>All fourteen states</h2>
+  <p class="sub">Each card loops so you can judge it. In the app, one-shot states play once and then hand over as described under <b>Next</b>. Click a stage to load it in the player.</p>
+  <div class="gallery" id="gallery"></div>
+
+  <h2>How the app triggers it</h2>
+  <p class="sub">The app never sets a state by hand. It forwards events to a controller; the controller decides. One-shot states queue and play to the end, then the current looping state comes back. Full detail, gaps and tickets: <code>docs/design/buddy-spec.md</code>.</p>
+  <div class="panel tbl">
+    <table id="map"><thead><tr><th>State</th><th>Class</th><th>Trigger</th><th>Plays</th><th>Today?</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <footer>Final mascot design. Inline SVG, CSS and a small vanilla script; no external assets. Motion stops when the system asks for reduced motion.</footer>
+</div>
+
+<script src="../../clients/streamlit/mascot/controller.js"></script>
+<script>
+function startPage(TEMPLATE) {
+/* ------------------------------------------------------------------
+   State list: what starts each state, how long it plays, its label.
+   ------------------------------------------------------------------ */
+var STATES = [
+  { id: 'greet', name: 'Greet', label: 'Buddy says hi', line: 'Hops, waves a hoof, says "Hi" with a heart and sparkles.',
+    trigger: 'Home screen shown (no history, nothing typed).', plays: 'Once when the app opens, 2.4 s → resting state.', today: true },
+  { id: 'idle', name: 'Idle', label: 'Buddy is waiting', line: 'Relaxed brows, shiny open eyes and a soft smile; breathes slowly and blinks.',
+    trigger: '<code>done</code>, end of any one-shot, page load with history.', plays: 'Loops. 60 s quiet → Sleep.', today: true },
+  { id: 'sleep', name: 'Sleep', label: 'Buddy is asleep', line: 'Lilac nightcap, closed eyes, slow breathing, floating Z’s.',
+    trigger: '60 s in Idle with no input (client timer).', plays: 'Loops until any input → Greet.', today: false },
+  { id: 'listening', name: 'Listening', label: 'Buddy is listening', line: 'Ears perk and wiggle, leans in, sound arcs pulse.',
+    trigger: 'Shopper typing, or a starter / choice chip pressed.', plays: 'Loops while typing.', today: false },
+  { id: 'thinking', name: 'Thinking', label: 'Buddy is thinking', line: 'A coin spins above its head, lilac thought dots blink, eyes look up.',
+    trigger: 'Message sent (<code>POST /conversations/{id}/messages</code>), no event yet.', plays: 'Loops; 1.2 s with no event → Searching.', today: true },
+  { id: 'searching', name: 'Searching', label: 'Buddy is searching the shops', line: 'Detective hat, magnifier sweeps, snout sniffs like a truffle pig.',
+    trigger: 'No SSE event 1.2 s after send (exact with a future status event).', plays: 'Loops until the first event.', today: false },
+  { id: 'talking', name: 'Talking', label: 'Buddy is answering', line: 'Mouth flaps with the streamed words, little nod.',
+    trigger: 'SSE <code>token</code> events.', plays: 'Loops while tokens flow.', today: true },
+  { id: 'asking', name: 'Asking', label: 'Buddy has a question', line: 'Head tilt, wink, smirk and a bobbing lilac "?".',
+    trigger: 'SSE <code>result</code>, <code>type: "question"</code>.', plays: 'Loops until a choice is clicked.', today: true },
+  { id: 'comparing', name: 'Comparing', label: 'Buddy is comparing options', line: 'Two price tags on a seesaw over its head; eyes follow the low side.',
+    trigger: 'SSE <code>result</code>, <code>type: "compare"</code>.', plays: 'Once, 3.6 s.', today: true },
+  { id: 'overbudget', name: 'Over budget', label: 'Buddy is surprised by the price', line: 'Wide eyes, brows up, a small "oh", a little shiver and a sweat drop; surprised, never cross.',
+    trigger: 'A compare item with <code>over_budget: true</code>.', plays: 'Once, 1.8 s, after Comparing.', today: true },
+  { id: 'deal', name: 'Found a deal', label: 'Buddy found a deal', line: 'A coin drops into the slot, cha-ching, ω smile and a hop.',
+    trigger: 'SSE <code>result</code>, <code>type: "deal"</code>.', plays: 'Once, 2.2 s.', today: true },
+  { id: 'saved', name: 'Saved total', label: 'Buddy is proud of your saving', line: 'Puffs up fatter while a gold "+€41" badge pops out.',
+    trigger: 'Deal card with a saving above zero (saving field from the pricing module).', plays: 'Once, 2.6 s, after Found a deal.', today: false },
+  { id: 'celebrate', name: 'Celebrate', label: 'Buddy is celebrating a big saving', line: 'Party hat, confetti, fireworks and big jumps.',
+    trigger: 'Saving ≥ 15 % of the next best total, or ≥ €50.', plays: 'Once, 3.2 s, after Saved total.', today: false },
+  { id: 'oops', name: 'Oops', label: 'Buddy could not find it', line: 'Deflates, ears droop, a tear, a rain cloud and a tumbleweed.',
+    trigger: 'SSE <code>error</code>, API down, or <code>result</code> <code>type: "none"</code>.', plays: 'Loops until the next send.', today: 'partial' }
+];
+var BY_ID = {}; STATES.forEach(function (s) { BY_ID[s.id] = s; });
+
+/* ------------------------------------------------------------------
+   Make a pig: clone the template and set its state.
+   ------------------------------------------------------------------ */
+function makePig(state, size, decorative) {
+  var svg = TEMPLATE.cloneNode(true);
+  svg.setAttribute('width', size); svg.setAttribute('height', size);
+  setPig(svg, state);
+  if (decorative) { svg.removeAttribute('role'); svg.removeAttribute('aria-label'); svg.setAttribute('aria-hidden', 'true'); }
+  return svg;
+}
+function setPig(svg, state) {
+  svg.setAttribute('class', svg.getAttribute('class').replace(/\bgb--[a-z]+\b/, 'gb--' + state));
+  if (svg.hasAttribute('aria-label')) svg.setAttribute('aria-label', BY_ID[state].label);
+}
+
+/* ------------------------------------------------------------------
+   This page's fake app: its events map to states here, as mascot_feed.py does in
+   the app. The module's controller (controller.js) decides how each state plays.
+   Timings mirror clients/streamlit/mascot/__init__.py, which passes them in the app.
+   ------------------------------------------------------------------ */
+var ONE_SHOT_MS = { greet: 2400, comparing: 3600, overbudget: 1800, deal: 2200, saved: 2600, celebrate: 3200 };
+function PageMascot(onState) { this.onState = onState; this.reset(); }
+PageMascot.prototype.reset = function () {
+  var self = this;
+  if (this.c) this.c.stop();
+  this.sticky = null;
+  this.c = BuddyMascot.createController({
+    oneShotMs: ONE_SHOT_MS, searchAfterMs: 1200, sleepAfterMs: 60000,
+    onState: function (s) { self.current = s; self.onState(s); },
+  });
+};
+PageMascot.prototype.event = function (type, data) {
+  var c = this.c; data = data || {};
+  if (type !== 'home') c.wake();
+  if (type === 'home') { this.reset(); this.c.set('idle'); this.c.set('greet'); }
+  else if (type === 'typing') c.typing(true);
+  else if (type === 'typing_stopped') c.typing(false);
+  else if (type === 'send') { this.sticky = null; c.set('thinking'); }
+  else if (type === 'token') c.set('talking');
+  else if (type === 'done') c.set(this.sticky || 'idle');
+  else if (type === 'error') c.set('oops');
+  else if (type === 'result') {
+    if (data.type === 'question') { this.sticky = 'asking'; c.set('asking'); }
+    else if (data.type === 'none') { this.sticky = 'oops'; c.set('oops'); }
+    else if (data.type === 'compare') {
+      c.set('comparing');
+      if ((data.items || []).some(function (i) { return i.over_budget; })) c.set('overbudget');
+    } else if (data.type === 'deal') {
+      c.set('deal');
+      if (Number(data.saving || 0) > 0) c.set('saved');
+      if (data.big_saving === true) c.set('celebrate');
+    }
+  }
+};
+
+/* ------------------------------------------------------------------
+   Page wiring: player, picker, gallery, table.
+   ------------------------------------------------------------------ */
+var slots = {};
+document.querySelectorAll('.slot[data-role]').forEach(function (el) {
+  var svg = makePig('greet', el.dataset.size, el.dataset.role !== 'big');
+  el.replaceWith(svg); slots[el.dataset.role] = svg;
+});
+var phBody = document.getElementById('phBody'), phInput = document.getElementById('phInput');
+var nowState = document.getElementById('nowState'), nowCue = document.getElementById('nowCue'), logEl = document.getElementById('log');
+var picker = document.getElementById('picker');
+var latestAvatar = null, homePig = null, runId = 0;
+
+function render(state) {
+  [slots.big, slots.head, latestAvatar, homePig].forEach(function (svg) { if (svg) setPig(svg, state); });
+  nowState.textContent = BY_ID[state].name;
+  if (ONE_SHOT_MS[state] && state !== 'greet') nowCue.innerHTML = BY_ID[state].trigger + ' <i>(one-shot)</i>';
+  picker.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.s === state ? 'true' : 'false'); });
+}
+var ctl = new PageMascot(render);
+function log(text) { logEl.textContent += text + '\n'; logEl.scrollTop = logEl.scrollHeight; }
+function send(type, data, cue) {
+  log(type + (data ? ' ' + JSON.stringify(data) : ''));
+  nowCue.innerHTML = cue || '';
+  if (data && data.saving) {  /* the badge shows the saving the pricing module sent */
+    [slots.big, slots.head, latestAvatar].forEach(function (svg) {
+      var t = svg && svg.querySelector('.gb-plus-text'); if (t) t.textContent = '+€' + Math.round(Number(data.saving));
+    });
+  }
+  ctl.event(type, data);
+}
+
+STATES.forEach(function (s) {
+  var b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.dataset.s = s.id; b.textContent = s.name;
+  b.addEventListener('click', function () { runId++; ctl.reset(); render(s.id); nowCue.innerHTML = s.trigger; });
+  picker.appendChild(b);
+});
+
+var gallery = document.getElementById('gallery'), tbody = document.querySelector('#map tbody');
+var SAMPLE = {
+  greet: 'Hi! What are you shopping for?', idle: 'Anything else? I’ll be here. Judging prices.', sleep: '…zzz. Type anything to wake me.',
+  listening: 'I’m listening…', thinking: 'Hmm, let me think…', searching: 'Sniffing through 4 shops…', talking: 'The best total I found is…',
+  asking: 'Do you have one of these discounts?', comparing: 'Comparing 3 options for you.', overbudget: 'Ouch. That one is <b>over budget</b>.',
+  deal: 'Found it: <b>€259.00</b> total, delivered Fri.', saved: 'You save <b>€41</b> vs the next best shop.', celebrate: 'That’s a <b>big</b> saving!',
+  oops: 'Not in the sample catalog. Try another product?'
+};
+STATES.forEach(function (s, i) {
+  var card = document.createElement('section'); card.className = 'panel scard';
+  card.innerHTML = '<div><div class="num">STATE ' + (i + 1) + ' · <code>.gb--' + s.id + '</code></div><h3>' + s.name + '</h3><p class="line">' + s.line + '</p></div>' +
+    '<div class="stage" data-go="' + s.id + '" title="Load in the player"></div>' +
+    '<div class="msg-row"><span class="a40"></span><div class="bub">' + SAMPLE[s.id] + '</div></div>' +
+    '<div class="row32"><span class="a32"></span>32 px header · aria-label “' + s.label + '”</div>' +
+    '<dl><dt>Trigger</dt><dd>' + s.trigger + '</dd><dt>Plays</dt><dd>' + s.plays + '</dd></dl>';
+  card.querySelector('.stage').appendChild(makePig(s.id, 132, false));
+  card.querySelector('.a40').replaceWith(makePig(s.id, 40, true));
+  card.querySelector('.a32').replaceWith(makePig(s.id, 32, true));
+  gallery.appendChild(card);
+  var tr = document.createElement('tr');
+  tr.innerHTML = '<td><b>' + s.name + '</b></td><td><code>.gb--' + s.id + '</code></td><td>' + s.trigger + '</td><td>' + s.plays + '</td><td>' +
+    (s.today === 'partial' ? '<span class="gap">Partly: <code>error</code> yes, <code>none</code> needs a change</span>' : s.today ? '<span class="ok">Yes</span>' : '<span class="gap">Needs a change</span>') + '</td>';
+  tbody.appendChild(tr);
+});
+document.querySelectorAll('[data-go]').forEach(function (el) {
+  el.addEventListener('click', function () {
+    runId++; ctl.reset(); render(el.dataset.go); nowCue.innerHTML = BY_ID[el.dataset.go].trigger;
+    document.querySelector('.player').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+});
+
+/* ------------------------------------------------------------------
+   The scripted chat: fake events in the real order (results, then tokens, then done).
+   ------------------------------------------------------------------ */
+function wait(ms, id) { return new Promise(function (res, rej) { setTimeout(function () { id === runId ? res() : rej('stopped'); }, ms); }); }
+function down() { phBody.scrollTop = phBody.scrollHeight; }
+function showHome() {
+  phBody.innerHTML = '<div class="ph-home"><span class="h"></span><h4>What are you shopping for?</h4><p>I find the real total cost: price, delivery, fees, your discounts.</p></div>';
+  homePig = makePig('greet', 120, true); phBody.querySelector('.h').replaceWith(homePig);
+  phInput.textContent = 'Ask anything'; phInput.classList.remove('typing'); latestAvatar = null;
+}
+function addUser(text) {
+  var home = phBody.querySelector('.ph-home'); if (home) { home.remove(); homePig = null; }
+  var row = document.createElement('div'); row.className = 'msg-row user'; row.innerHTML = '<div class="bub"></div>';
+  row.firstChild.textContent = text; phBody.appendChild(row); down();
+}
+function addBot(html) {
+  if (latestAvatar) latestAvatar.classList.add('gb-still');
+  var row = document.createElement('div'); row.className = 'msg-row';
+  latestAvatar = makePig(ctl.current || 'idle', 40, true); row.appendChild(latestAvatar);
+  var b = document.createElement('div'); b.className = 'bub'; b.innerHTML = html; row.appendChild(b);
+  phBody.appendChild(row); down(); return b;
+}
+async function typeInto(text, id) {
+  phInput.classList.add('typing'); phInput.textContent = '';
+  for (var i = 0; i < text.length; i++) { phInput.textContent += text[i]; await wait(50, id); }
+}
+function clearInput() { phInput.textContent = 'Ask anything'; phInput.classList.remove('typing'); }
+async function stream(el, text, id) {
+  var words = text.split(' ');
+  for (var i = 0; i < words.length; i++) { el.innerHTML += (i ? ' ' : '') + words[i]; down(); await wait(110, id); }
+}
+
+async function playFlow() {
+  var id = ++runId; logEl.textContent = ''; ctl.reset();
+  try {
+    showHome(); send('home', null, 'Home screen, empty history');
+    await wait(2600, id);
+
+    send('typing', null, 'Shopper typing in the chat input');
+    await typeInto('Headphones for flights under €300', id);
+    await wait(400, id);
+    addUser('Headphones for flights under €300'); clearInput();
+    send('send', null, '<code>POST /messages</code>, waiting for the first SSE event');
+    var b = addBot('<span style="opacity:.6">…</span>');
+    await wait(1200, id);
+    nowCue.innerHTML = '1.2 s and no event: a tool is searching the shops';
+    b.innerHTML = 'Sniffing through 4 shops…';
+    await wait(2200, id);
+
+    send('result', { type: 'question' }, 'SSE <code>result</code> · <code>type: "question"</code>');
+    b.innerHTML = 'Do you have one of these discounts?<div class="chips"><span class="chip" id="cA">Shop A members</span><span class="chip">Bank card cashback</span><span class="chip">No discounts</span></div>';
+    down();
+    send('done', null, 'SSE <code>done</code>: the question stays open, Asking holds');
+    await wait(2600, id);
+    var c = document.getElementById('cA'); if (c) c.classList.add('on');
+    send('typing', null, 'Choice clicked');
+    await wait(600, id);
+
+    addUser('Shop A members');
+    send('send', null, 'Choice sent as the next message');
+    b = addBot('<span style="opacity:.6">…</span>');
+    await wait(1500, id);
+    b.innerHTML = 'Sniffing through 4 shops…';
+    await wait(1400, id);
+
+    send('result', { type: 'compare', items: [{ over_budget: false }, { over_budget: false }, { over_budget: true }] }, 'SSE <code>result</code> · <code>type: "compare"</code>, one item over budget');
+    b.innerHTML = 'Comparing 3 options:<div class="tiles"><div class="tile best">Model A<b>€259</b></div><div class="tile">Model B<b>€289</b></div><div class="tile over">Model C<b>€349</b><div class="chips" style="justify-content:center"><span class="chip warn">Over budget</span></div></div></div>';
+    down();
+    send('result', { type: 'deal', saving: '41.00', runner_up_total: '300.00', big_saving: false }, 'SSE <code>result</code> · <code>type: "deal"</code> (saving 41.00 of 300.00 = 13.7 %)');
+    addBot('<div style="font-size:11px;color:var(--muted)">Total cost · Model A</div><div class="total">€259.00</div><div style="font-size:11.5px">Shop A · arrives Fri</div><div style="margin-top:4px;font-size:12px">Next best: Shop B €300.00. <b>You save €41.</b></div>');
+    await wait(5600, id);
+    nowCue.innerHTML = 'One-shots queued: Comparing → Over budget → Found a deal → Saved total';
+    await wait(4800, id);
+
+    send('token', { text: '…' }, 'SSE <code>token</code> events (Talking waits until the one-shots end)');
+    b = addBot('');
+    await stream(b, 'Model A is the best fit: strong noise cancelling, 30 h battery, and your member price applies.', id);
+    send('done', null, 'SSE <code>done</code> → Idle');
+    await wait(2500, id);
+
+    nowCue.innerHTML = 'Bonus: a big saving (≥ 15 %) adds Celebrate';
+    send('result', { type: 'deal', saving: '62.00', runner_up_total: '321.00', big_saving: true }, 'Bonus: <code>deal</code> with saving 62.00 → Found a deal → Saved total → Celebrate');
+    await wait(8200, id);
+    send('done', null, 'SSE <code>done</code> → Idle');
+  } catch (e) { /* stopped */ }
+}
+document.getElementById('playBtn').addEventListener('click', playFlow);
+document.getElementById('stopBtn').addEventListener('click', function () { runId++; ctl.reset(); });
+showHome(); ctl.event('home'); nowCue.textContent = 'Home screen, empty history';
+
+var tbtn = document.getElementById('themeBtn'), modes = ['auto', 'light', 'dark'], mi = 0;
+tbtn.addEventListener('click', function () {
+  mi = (mi + 1) % modes.length;
+  if (modes[mi] === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', modes[mi]);
+  tbtn.textContent = 'Theme: ' + modes[mi];
+});
+var q = new URLSearchParams(location.search);
+if (q.get('state') && BY_ID[q.get('state')]) { ctl.reset(); render(q.get('state')); }
+if (q.get('flow')) playFlow();
+}
+fetch('../../clients/streamlit/mascot/buddy.svg')
+  .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+  .then(function (text) {
+    var box = document.createElement('div'); box.innerHTML = text;
+    startPage(box.querySelector('svg'));
+  })
+  .catch(function () {
+    document.querySelector('.wrap').insertAdjacentHTML('afterbegin',
+      '<p class="panel"><b>Buddy could not load.</b> This page reads the mascot from the app. ' +
+      'From the repo root run <code>uv run python -m http.server 8765</code>, then open ' +
+      '<code>http://localhost:8765/docs/design/buddy.html</code>.</p>');
+  });
+</script>
+</body>
+</html>

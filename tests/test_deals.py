@@ -9,7 +9,8 @@ import pytest
 
 from shopperbuddy.cards import CompareCard, DealCard, QuestionCard
 from shopperbuddy.catalog import Catalog, load_catalog
-from shopperbuddy.deals import deal_search, discover, parse_budget
+from shopperbuddy.deals import _build_deal, deal_search, discover, parse_budget
+from shopperbuddy.pricing import SavingThresholds
 from shopperbuddy.profile import Profile
 
 TODAY = date(2026, 11, 21)
@@ -70,17 +71,17 @@ def test_deal_search_unknown_product(catalog: Catalog) -> None:
     assert deal_search(catalog, "Best price for a Zorblax 9000", ANSWERED, TODAY) is None
 
 
-def test_chip_for_cashback_and_points_strips_prefix(catalog: Catalog) -> None:
+def test_chips_come_from_step_kind_and_benefit_not_label_text() -> None:
     from shopperbuddy.deals import benefit_chips
-    from shopperbuddy.pricing import BreakdownStep
+    from shopperbuddy.pricing import BreakdownStep, StepKind
 
     steps = (
-        BreakdownStep("Price at X", Decimal("100.00")),
-        BreakdownStep("Cashback Card", Decimal("-5.00")),
-        BreakdownStep("Shipping", Decimal("4.99")),
-        BreakdownStep("Points Club (20 points)", Decimal("-0.20")),
+        BreakdownStep("Renamed price line", Decimal("100.00"), StepKind.PRICE),
+        BreakdownStep("Totally different words", Decimal("-5.00"), StepKind.CASHBACK, "Card"),
+        BreakdownStep("Delivery fee", Decimal("4.99"), StepKind.SHIPPING),
+        BreakdownStep("Another label", Decimal("-0.20"), StepKind.POINTS, "Club (20 points)"),
     )
-    assert benefit_chips(steps) == ["Card −5.00", "Club (20 points) −0.20"]
+    assert benefit_chips(steps) == ["Card \u22125.00", "Club (20 points) \u22120.20"]
 
 
 def _flights(catalog: Catalog) -> CompareCard:
@@ -154,3 +155,32 @@ def test_parse_budget(text: str) -> None:
 def test_parse_budget_none() -> None:
     assert parse_budget("no budget") is None
     assert parse_budget("headphones for flights") is None
+
+
+def test_deal_card_has_saving_and_big_saving(catalog: Catalog) -> None:
+    card = deal_search(catalog, "Best price for Sony WH-1000XM5", ANSWERED, TODAY)
+    assert isinstance(card, DealCard)
+    assert card.runner_up is not None
+    data = card.to_json()
+    assert data["saving"] == f"{card.runner_up.total_cost - card.best.total_cost:.2f}"
+    assert data["saving"] == "21.00"
+    assert data["big_saving"] is False
+
+
+def test_deal_card_big_saving_follows_thresholds(catalog: Catalog) -> None:
+    low = SavingThresholds(share=Decimal("0.05"), amount=Decimal("1000"))
+    card = deal_search(catalog, "Best price for Sony WH-1000XM5", ANSWERED, TODAY, thresholds=low)
+    assert isinstance(card, DealCard)
+    assert card.to_json()["saving"] == "21.00"
+    assert card.to_json()["big_saving"] is True  # 21.00 / 289.99 is about 7.2 %
+
+
+def test_deal_card_without_runner_up_has_zero_saving(catalog: Catalog) -> None:
+    product = catalog.find_product("Sony WH-1000XM5")
+    assert product is not None
+    one = catalog.offers_for(product.id)[:1]
+    card = _build_deal(catalog, product, one, ANSWERED, TODAY)
+    assert card.runner_up is None
+    data = card.to_json()
+    assert data["saving"] == "0.00"
+    assert data["big_saving"] is False

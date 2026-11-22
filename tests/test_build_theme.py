@@ -48,7 +48,7 @@ def test_css_components_use_only_theme_variables() -> None:
     css = build_theme.render_css(_tokens())
     components = css.split("/* components */", 1)[1]
 
-    for hook in (".sb-orb", ".sb-orb--small", ".sb-home", ".sb-header", ".sb-badge"):
+    for hook in (".sb-home .gb", ".sb-header .gb", ".sb-home", ".sb-header", ".sb-badge"):
         assert hook in components
     assert "stChatMessage" in components
     assert "#" not in components
@@ -113,3 +113,21 @@ def test_committed_generated_files_match_fresh_render() -> None:
 
     assert (ROOT / ".streamlit" / "config.toml").read_text() == build_theme.render_streamlit_config(tokens)
     assert (ROOT / "clients" / "streamlit" / "theme.css").read_text() == build_theme.render_css(tokens)
+
+
+def test_css_defines_mascot_colours_once_for_both_modes() -> None:
+    css = build_theme.render_css(_tokens())
+    light, rest = css.split("@media (prefers-color-scheme: dark)", 1)
+
+    assert "--sb-mascot-body: #a8ecbf;" in light
+    assert "--sb-mascot-ink: #12261b;" in light
+    assert "--sb-mascot-gold-dark: #d4a106;" in light
+    assert "--sb-mascot-" not in rest
+    assert build_theme.render_css(_tokens()) == css
+
+
+def test_css_shows_custom_assistant_avatar_at_40px() -> None:
+    components = build_theme.render_css(_tokens()).split("/* components */", 1)[1]
+    rule = components.split('[data-testid="stChatMessageAvatarImage"]', 1)[1].split("}", 1)[0]
+
+    assert "width: 40px" in rule and "height: 40px" in rule

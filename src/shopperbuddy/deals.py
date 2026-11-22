@@ -28,8 +28,7 @@ from shopperbuddy.catalog import Catalog, CatalogOffer, Product
 from shopperbuddy.profile import Profile
 
 MINUS = "−"
-_PRICE_STEP = "Price at "
-_KIND_PREFIXES = ("Coupon ", "Cashback ", "Points ")
+_BENEFIT_KINDS = (pricing.StepKind.COUPON, pricing.StepKind.CASHBACK, pricing.StepKind.POINTS)
 _ASK_AT_OR_BELOW = 3
 _MAX_METRIC_CHIPS = 2
 _BUDGET = re.compile(r"(?:under|below|<)\s*[€$]?\s*(\d+(?:[.,]\d+)?)", re.IGNORECASE)
@@ -40,18 +39,12 @@ def product_ref(product: Product) -> ProductRef:
 
 
 def benefit_chips(breakdown: Sequence[pricing.BreakdownStep]) -> list[str]:
-    """One chip per benefit step: kind prefix stripped, `-` amount, sign removed."""
-    chips: list[str] = []
-    for step in breakdown:
-        if step.description.startswith(_PRICE_STEP) or step.description == "Shipping":
-            continue
-        name = step.description
-        for prefix in _KIND_PREFIXES:
-            if name.startswith(prefix):
-                name = name.removeprefix(prefix)
-                break
-        chips.append(f"{name} {MINUS}{abs(step.amount):.2f}")
-    return chips
+    """One chip per benefit step (coupon, cashback, points), by step kind, never by label text."""
+    return [
+        f"{step.benefit} {MINUS}{abs(step.amount):.2f}"
+        for step in breakdown
+        if step.kind in _BENEFIT_KINDS
+    ]
 
 
 def _applicable_shop_benefits(catalog: Catalog, offers: Sequence[CatalogOffer]) -> list[pricing.Benefit]:
@@ -65,6 +58,7 @@ def _build_deal(
     offers: Sequence[CatalogOffer],
     profile: Profile,
     today: date,
+    thresholds: pricing.SavingThresholds = pricing.SavingThresholds(),
 ) -> DealCard:
     options = pricing.rank_ways_to_buy(
         [o.offer for o in offers],
@@ -87,6 +81,11 @@ def _build_deal(
 
     best, *rest = options
     others = tuple(total(o) for o in rest)
+    if rest:
+        saving = pricing.saving_between(best.total_cost, rest[0].total_cost)
+        big = pricing.is_big_saving(saving, rest[0].total_cost, thresholds.share, thresholds.amount)
+    else:
+        saving, big = Decimal("0"), False
     return DealCard(
         product=product_ref(product),
         best=total(best),
@@ -97,11 +96,17 @@ def _build_deal(
         runner_up=others[0] if others else None,
         others=others,
         currency=catalog.currency,
+        saving=saving,
+        big_saving=big,
     )
 
 
 def deal_search(
-    catalog: Catalog, product_query: str, profile: Profile, today: date
+    catalog: Catalog,
+    product_query: str,
+    profile: Profile,
+    today: date,
+    thresholds: pricing.SavingThresholds = pricing.SavingThresholds(),
 ) -> DealCard | QuestionCard | None:
     """Best way to buy one product; asks about shop benefits first when the level says so."""
     product = catalog.find_product(product_query)
@@ -120,7 +125,7 @@ def deal_search(
                 product=product_ref(product),
                 choices=(*choices, QuestionChoice("No discounts", ())),
             )
-    return _build_deal(catalog, product, offers, profile, today)
+    return _build_deal(catalog, product, offers, profile, today, thresholds)
 
 
 def parse_budget(text: str) -> Decimal | None:
@@ -135,6 +140,7 @@ class _Metric:
     label: str
     max: int
     unit: str | None
+    chip_noun: str | None  # what a valued chip is about, e.g. "battery"; from the catalog
 
 
 def _choose_metrics(catalog: Catalog, category: str, need: str) -> list[_Metric]:
@@ -153,6 +159,7 @@ def _choose_metrics(catalog: Catalog, category: str, need: str) -> list[_Metric]
             cast("str", defs[i]["label"]),
             cast("int", defs[i]["max"]),
             cast("str | None", defs[i].get("unit")),
+            cast("str | None", defs[i].get("chip_noun")),
         )
         for i in ids
     ]
@@ -163,7 +170,7 @@ def _metric_chips(product: Product, metrics: Sequence[_Metric]) -> list[str]:
     for m in metrics:
         value = product.metrics[m.id]
         if m.unit is not None:
-            chips.append(f"{value} {m.unit} battery")  # shortcut: only battery has a unit
+            chips.append(f"{value} {m.unit} {m.chip_noun or m.label}")
         elif value >= m.max:
             chips.append(f"Top {m.label}")
         elif value == m.max - 1:
@@ -183,7 +190,12 @@ def _reason(
 
 
 def discover(
-    catalog: Catalog, need: str, budget: Decimal | None, profile: Profile, today: date
+    catalog: Catalog,
+    need: str,
+    budget: Decimal | None,
+    profile: Profile,
+    today: date,
+    thresholds: pricing.SavingThresholds = pricing.SavingThresholds(),
 ) -> CompareCard | None:
     """Compare the products of the category named in `need`, scored on the needed metrics."""
     category = catalog.find_category(need)
@@ -191,7 +203,7 @@ def discover(
         return None
     metrics = _choose_metrics(catalog, category, need)
     deals = {
-        p.id: _build_deal(catalog, p, catalog.offers_for(p.id), profile, today)
+        p.id: _build_deal(catalog, p, catalog.offers_for(p.id), profile, today, thresholds)
         for p in catalog.products
         if p.category == category and catalog.offers_for(p.id)
     }

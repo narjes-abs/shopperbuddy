@@ -8,22 +8,21 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import date
-from functools import cache
 from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, Path, Request
 from fastapi.responses import StreamingResponse
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-from langchain_core.messages import ToolMessage
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from shopperbuddy.agent import build_graph
 from shopperbuddy.catalog import load_catalog
 from shopperbuddy.chat_models import ModelKind, make_chat_model
 from shopperbuddy.config import Settings, load_settings
+from shopperbuddy.pricing import SavingThresholds
 from shopperbuddy.profile import MAX_LEVEL, MIN_LEVEL, Profile, ProfileStore
 from shopperbuddy.tools import make_tools
 
@@ -59,9 +58,7 @@ class ProfileOut(BaseModel):
     currency: str
 
 
-@cache
 def known_benefit_ids() -> frozenset[str]:
-    # shortcut: the packaged catalog is the only source, so one read per process is enough
     return frozenset(b.id for b in load_catalog().shop_benefits)
 
 
@@ -83,17 +80,19 @@ class ProfileIn(BaseModel):
 
 
 CARD_TYPES = {"deal", "question", "compare"}
+# Streamed as `result` events; `none` is never a history card.
+STREAM_TYPES = CARD_TYPES | {"none"}
 
 
-def card_of(message: object) -> dict[str, Any] | None:
-    """The card a tool result carries, or None (a 'none' result or non-JSON is no card)."""
+def card_of(message: object, types: set[str] = CARD_TYPES) -> dict[str, Any] | None:
+    """The card a tool result carries, or None (non-JSON or a type not in `types`)."""
     if not isinstance(message, ToolMessage) or not isinstance(message.content, str):
         return None
     try:
         data = json.loads(message.content)
     except ValueError:
         return None
-    if isinstance(data, dict) and data.get("type") in CARD_TYPES:
+    if isinstance(data, dict) and data.get("type") in types:
         return data
     return None
 
@@ -141,7 +140,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.threads_path.parent.mkdir(parents=True, exist_ok=True)
-        tools = make_tools(catalog, profile_store, date.today)
+        thresholds = SavingThresholds(settings.big_saving_share, settings.big_saving_amount)
+        tools = make_tools(catalog, profile_store, date.today, thresholds)
         async with AsyncSqliteSaver.from_conn_string(str(settings.threads_path)) as saver:
             app.state.graph = build_graph(chat_model, saver, settings.system_prompt, tools)
             yield
@@ -159,12 +159,13 @@ def create_app(
         }
 
         async def events() -> AsyncIterator[str]:
+            searching_sent = False
             try:
                 async for chunk, meta in graph.astream(
                     {"messages": [HumanMessage(body.text)]}, config, stream_mode="messages"
                 ):
                     if meta.get("langgraph_node") == "tools":
-                        if (card := card_of(chunk)) is not None:
+                        if (card := card_of(chunk, STREAM_TYPES)) is not None:
                             yield sse("result", card)
                     elif (
                         meta.get("langgraph_node") == "assistant"
@@ -173,6 +174,14 @@ def create_app(
                         and chunk.content
                     ):
                         yield sse("token", {"text": chunk.content})
+                    if (
+                        not searching_sent
+                        and meta.get("langgraph_node") == "assistant"
+                        and isinstance(chunk, AIMessage)  # AIMessageChunk is a subclass
+                        and (getattr(chunk, "tool_call_chunks", None) or chunk.tool_calls)
+                    ):
+                        searching_sent = True
+                        yield sse("status", {"phase": "searching"})
             except Exception:
                 logger.exception("assistant failed in conversation %s", conversation_id)
                 yield sse("error", {"message": ERROR_MESSAGE})
@@ -197,11 +206,11 @@ def create_app(
         return HistoryOut(conversation_id=conversation_id, messages=messages)
 
     @app.get("/profile")
-    async def get_profile() -> ProfileOut:
+    def get_profile() -> ProfileOut:
         return profile_out(profile_store.load())
 
     @app.put("/profile")
-    async def put_profile(body: ProfileIn) -> ProfileOut:
+    def put_profile(body: ProfileIn) -> ProfileOut:
         current = profile_store.load()
         changes = body.model_dump(exclude_none=True)
         if "held_benefit_ids" in changes:

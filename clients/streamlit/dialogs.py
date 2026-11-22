@@ -8,8 +8,9 @@ from __future__ import annotations
 from html import escape
 from typing import Any
 
+import httpx
 import streamlit as st
-from api_client import ApiClient
+from api_client import API_DOWN, ApiClient
 from cards_view import day_month, money, weekday
 
 LEVEL_KEY = "settings-level"
@@ -71,6 +72,16 @@ def details_dialog(card_or_item: dict[str, Any]) -> None:
     render_details(card_or_item)
 
 
+def save_profile(client: ApiClient, **fields: Any) -> bool:
+    """Save settings; on a dropped connection show the friendly error and return False."""
+    try:
+        client.put_profile(**fields)
+    except httpx.HTTPError:
+        st.error(API_DOWN)
+        return False
+    return True
+
+
 def render_settings(client: ApiClient) -> None:
     profile = client.get_profile()
     benefits = {b["id"]: b for b in profile["available_benefits"]}
@@ -85,8 +96,10 @@ def render_settings(client: ApiClient) -> None:
         name = benefits[benefit_id]["name"]
         if st.button(f"Forget {name}", key=f"settings-forget-{benefit_id}"):
             remaining = [i for i in held if i != benefit_id]
-            client.put_profile(held_benefit_ids=remaining, benefits_answered=bool(remaining))
-            st.rerun()
+            if save_profile(
+                client, held_benefit_ids=remaining, benefits_answered=bool(remaining)
+            ):
+                st.rerun()
 
     st.markdown("**Add a discount**")
     added = [
@@ -100,8 +113,8 @@ def render_settings(client: ApiClient) -> None:
         chosen = held + added
         # Holding a discount answers the quick question; saving none leaves the answer as it was.
         answered = {"benefits_answered": True} if chosen else {}
-        client.put_profile(assumption_level=level, held_benefit_ids=chosen, **answered)
-        st.rerun()
+        if save_profile(client, assumption_level=level, held_benefit_ids=chosen, **answered):
+            st.rerun()
 
 
 @st.dialog("Settings")

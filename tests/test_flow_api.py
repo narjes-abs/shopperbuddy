@@ -34,7 +34,7 @@ def test_fresh_profile_gets_a_question_result_before_tokens(tmp_path: Path) -> N
         events = post(client, SONY)
     names = [name for name, _ in events]
     assert [d["type"] for d in results(events)] == ["question"]
-    assert names[0] == "result"
+    assert names[:2] == ["status", "result"]
     assert "token" in names
     assert names.index("token") > max(i for i, n in enumerate(names) if n == "result")
     assert names[-1] == "done"

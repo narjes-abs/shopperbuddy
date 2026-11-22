@@ -60,6 +60,8 @@ def _shared_vars(tokens: dict[str, Any]) -> str:
     rows.append(f"  --sb-font-mono: \"{font['mono']}\", monospace;")
     rows += [f"  --sb-radius-{k}: {v}px;" for k, v in tokens["radius"].items()]
     rows += [f"  --sb-space-{k}: {v}px;" for k, v in tokens["space"].items()]
+    # The mascot is filled, so one set of colours reads in light and dark mode.
+    rows += [f"  --sb-mascot-{_kebab(k)}: {v};" for k, v in tokens["mascot"].items()]
     return "\n".join(rows)
 
 
@@ -72,20 +74,9 @@ html, body, .stApp, [data-testid="stAppViewContainer"] {
 }
 h1, h2, h3 { font-family: var(--sb-font-heading); }
 
-.sb-orb {
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 35% 30%,
-    color-mix(in srgb, var(--sb-accent) 10%, white) 0 7%,
-    color-mix(in srgb, var(--sb-accent) 40%, white) 25%,
-    var(--sb-accent) 65%,
-    color-mix(in srgb, var(--sb-accent) 35%, var(--sb-bg)) 100%
-  );
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--sb-accent) 35%, transparent);
-}
-.sb-orb--small { width: 28px; height: 28px; box-shadow: none; flex: none; }
+/* Buddy: inline copies; the drawing and its states live in clients/streamlit/mascot/ */
+.sb-home .gb { margin: var(--sb-space-xl) auto var(--sb-space-sm); }
+.sb-header .gb { flex: none; }
 
 .sb-home {
   display: flex;
@@ -95,7 +86,6 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   gap: var(--sb-space-md);
   padding: var(--sb-space-xl) var(--sb-space-lg);
 }
-.sb-home .sb-orb { margin: var(--sb-space-xl) auto var(--sb-space-sm); }
 .sb-home h1 { margin: 0; font-size: 28px; }
 .sb-home p { margin: 0; color: var(--sb-muted); max-width: 420px; }
 
@@ -144,6 +134,14 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
 }
 [data-testid="stChatMessageAvatarUser"],
 [data-testid="stChatMessageAvatarAssistant"] { display: none; }
+/* Buddy, the assistant's avatar (an animated SVG data URI) */
+[data-testid="stChatMessageAvatarImage"] {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  background: transparent;
+  border-radius: 0;
+}
 
 [data-testid="stChatInput"] {
   border-radius: var(--sb-radius-pill);

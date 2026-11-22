@@ -7,7 +7,8 @@
 # Pid files and logs live in data/run/ (git-ignored). Works from any folder and is idempotent:
 # start on a running server and stop on a stopped one do nothing.
 # A server counts as "running" when something listens on its port, whoever started it.
-# stop therefore ends whatever listens on that port (also a server started in a terminal).
+# stop ends only the processes this script started (its pid file and their children). If
+# something else listens on the port, stop says so and leaves it alone.
 # Exit code of status for one server: 0 running, 1 stopped.
 set -uo pipefail
 
@@ -18,8 +19,12 @@ UI_PORT="${UI_PORT:-8501}"
 export SHOPPERBUDDY_API_URL="${SHOPPERBUDDY_API_URL:-http://127.0.0.1:${API_PORT}}"
 START_WAIT="${START_WAIT:-30}"   # seconds to wait for a port to open
 
-# Apps launched from the menu bar get a minimal PATH; add the usual places for uv.
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+# Apps launched from the menu bar get a minimal PATH; add the usual per-user and package-manager places for uv.
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+for dir in /opt/homebrew/bin /usr/local/bin; do
+  [ -d "$dir" ] && case ":$PATH:" in *":$dir:"*) ;; *) PATH="$PATH:$dir" ;; esac
+done
+export PATH
 
 usage() {
   echo "usage: $(basename "$0") start|stop|restart|status [api|ui|all]" >&2
@@ -73,31 +78,50 @@ start_one() {
   return 1
 }
 
+# The pid in the pid file (if it is alive) and all its descendants, one pid per line.
+own_pids() {
+  local pf pid
+  pf="$(pid_file "$1")"
+  [ -s "$pf" ] || return 0
+  pid="$(cat "$pf")"
+  kill -0 "$pid" 2>/dev/null || return 0
+  tree "$pid"
+}
+
+tree() {
+  local child
+  echo "$1"
+  for child in $(pgrep -P "$1" 2>/dev/null || true); do tree "$child"; done
+}
+
 stop_one() {
-  local name="$1" pids pf i
-  pf="$(pid_file "$name")"
-  pids="$(listeners "$name")"
-  if [ -z "$pids" ]; then
+  local name="$1" pids i
+  if ! is_running "$name" && [ -z "$(own_pids "$name")" ]; then
     forget_pid "$name"
     echo "$name: not running"
     return 0
   fi
+  pids="$(own_pids "$name")"
+  if [ -z "$pids" ]; then
+    echo "$name: port $(port_of "$name") is held by another process (pid $(listeners "$name" | tr '\n' ' ' | sed 's/ $//')); not started by this script, left alone" >&2
+    return 1
+  fi
   # shellcheck disable=SC2086
   kill $pids 2>/dev/null || true
-  # The pid file holds the `uv run` wrapper; end it too in case it is still alive.
-  if [ -s "$pf" ]; then kill "$(cat "$pf")" 2>/dev/null || true; fi
   for ((i = 0; i < 20; i++)); do
-    is_running "$name" || break
+    [ -z "$(own_pids "$name")" ] && ! is_running "$name" && break
     sleep 0.25
   done
-  if is_running "$name"; then
-    # shellcheck disable=SC2046
-    kill -9 $(listeners "$name") 2>/dev/null || true
+  # Still alive after the grace period: only our own processes get the hard kill.
+  pids="$(own_pids "$name")"
+  if [ -n "$pids" ]; then
+    # shellcheck disable=SC2086
+    kill -9 $pids 2>/dev/null || true
     sleep 0.5
   fi
   forget_pid "$name"
   if is_running "$name"; then
-    echo "$name: could not stop" >&2
+    echo "$name: could not stop (something still listens on :$(port_of "$name"))" >&2
     return 1
   fi
   echo "$name: stopped"

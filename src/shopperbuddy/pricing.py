@@ -10,6 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_DOWN, Decimal
+from enum import StrEnum
 from itertools import combinations
 from typing import Literal
 
@@ -56,12 +57,27 @@ class StackingRule:
     stacks_with: frozenset[str]
 
 
+class StepKind(StrEnum):
+    """What a breakdown step is, so callers never parse its label."""
+
+    PRICE = "price"
+    COUPON = "coupon"
+    SHIPPING = "shipping"
+    CASHBACK = "cashback"
+    POINTS = "points"
+
+
 @dataclass(frozen=True)
 class BreakdownStep:
-    """One line of the "How?" view: what was applied and its signed amount."""
+    """One line of the "How?" view: what was applied and its signed amount.
+
+    `benefit` is the benefit's own name (with the points earned, for points); empty for price and shipping.
+    """
 
     description: str
     amount: Decimal
+    kind: StepKind
+    benefit: str = ""
 
 
 @dataclass(frozen=True)
@@ -157,23 +173,24 @@ def _pair_stacking(a: Benefit, b: Benefit, stacking_rules: Mapping[str, Stacking
 
 def _price(offer: Offer, combo: Sequence[Benefit]) -> PricedOption:
     """Apply benefits in a fixed order: price, coupons, shipping, cashback, points."""
-    steps = [BreakdownStep(f"Price at {offer.shop}", offer.price)]
+    steps = [BreakdownStep(f"Price at {offer.shop}", offer.price, StepKind.PRICE)]
     paid_for_product = offer.price
     for b in combo:
         if b.kind == "coupon":
             off = min(b.amount, paid_for_product)  # a coupon cannot go below zero
-            steps.append(BreakdownStep(f"Coupon {b.name}", -off))
+            steps.append(BreakdownStep(f"Coupon {b.name}", -off, StepKind.COUPON, b.name))
             paid_for_product -= off
-    steps.append(BreakdownStep("Shipping", offer.shipping))
+    steps.append(BreakdownStep("Shipping", offer.shipping, StepKind.SHIPPING))
     for b in combo:
         if b.kind == "cashback":
             back = _round_saving_down(paid_for_product * b.rate)
-            steps.append(BreakdownStep(f"Cashback {b.name}", -back))
+            steps.append(BreakdownStep(f"Cashback {b.name}", -back, StepKind.CASHBACK, b.name))
     for b in combo:
         if b.kind == "points":
             points = int(paid_for_product * b.rate)  # whole points, never rounded up
             worth = _round_saving_down(points * b.point_value)
-            steps.append(BreakdownStep(f"Points {b.name} ({points} points)", -worth))
+            label = f"{b.name} ({points} points)"
+            steps.append(BreakdownStep(f"Points {label}", -worth, StepKind.POINTS, label))
     total = sum((step.amount for step in steps), Decimal("0"))
     return PricedOption(
         offer=offer, total_cost=total, breakdown=tuple(steps), unconfirmed_stacking=False
@@ -183,3 +200,26 @@ def _price(offer: Offer, combo: Sequence[Benefit]) -> PricedOption:
 def _round_saving_down(saving: Decimal) -> Decimal:
     """Round a saving down to the cent, so a saving is never overstated."""
     return saving.quantize(CENT, rounding=ROUND_DOWN)
+
+
+@dataclass(frozen=True)
+class SavingThresholds:
+    """When a saving counts as big: a share of the runner-up total, or a flat amount.
+
+    Both bounds are inclusive.
+    """
+
+    share: Decimal = Decimal("0.15")
+    amount: Decimal = Decimal("50")
+
+
+def saving_between(best: Decimal, next_best: Decimal) -> Decimal:
+    """What the shopper saves by taking the best total instead of the runner-up."""
+    return next_best - best
+
+
+def is_big_saving(saving: Decimal, next_best: Decimal, share: Decimal, amount: Decimal) -> bool:
+    """True when `saving` is at least `share` of `next_best`, or at least `amount`."""
+    if saving <= 0:
+        return False
+    return saving >= next_best * share or saving >= amount

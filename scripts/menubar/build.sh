@@ -23,7 +23,7 @@ cat >"$APP/Contents/Info.plist" <<EOF
   <key>CFBundleExecutable</key><string>ShopperBuddyServers</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSUIElement</key><true/>
-  <key>NSDocumentsFolderUsageDescription</key><string>The menu bar switch runs the ShopperBuddy dev servers from your Documents folder.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>The menu bar switch runs the ShopperBuddy dev servers from the folder you built it from.</string>
   <key>ShopperBuddyRoot</key><string>$ROOT</string>
 </dict></plist>
 EOF

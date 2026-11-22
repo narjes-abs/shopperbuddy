@@ -14,5 +14,11 @@ shopper answers a quick question, call deal_search again for the same product.\
 """
 
 [paths]
-threads = "data/threads.sqlite"
-app = "data/app.sqlite"
+threads = "../data/threads.sqlite"
+app = "../data/app.sqlite"
+
+# Optional. A saving is "big" when it is at least this share of the runner-up
+# total, or at least this amount (both bounds inclusive). Defaults shown.
+[pricing]
+big_saving_share = "0.15"
+big_saving_amount = "50"

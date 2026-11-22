@@ -27,6 +27,18 @@
   --sb-space-md: 12px;
   --sb-space-lg: 16px;
   --sb-space-xl: 24px;
+  --sb-mascot-body: #a8ecbf;
+  --sb-mascot-ear: #7fd89c;
+  --sb-mascot-ear-in: #c9f5d6;
+  --sb-mascot-snout: #d6f8e0;
+  --sb-mascot-line: #2a7a4f;
+  --sb-mascot-ink: #12261b;
+  --sb-mascot-blush: #ff9db0;
+  --sb-mascot-gold: #ffd43b;
+  --sb-mascot-gold-dark: #d4a106;
+  --sb-mascot-lilac: #a98bff;
+  --sb-mascot-pink: #ff6f91;
+  --sb-mascot-sky: #7cc8ff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -55,20 +67,9 @@ html, body, .stApp, [data-testid="stAppViewContainer"] {
 }
 h1, h2, h3 { font-family: var(--sb-font-heading); }
 
-.sb-orb {
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 35% 30%,
-    color-mix(in srgb, var(--sb-accent) 10%, white) 0 7%,
-    color-mix(in srgb, var(--sb-accent) 40%, white) 25%,
-    var(--sb-accent) 65%,
-    color-mix(in srgb, var(--sb-accent) 35%, var(--sb-bg)) 100%
-  );
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--sb-accent) 35%, transparent);
-}
-.sb-orb--small { width: 28px; height: 28px; box-shadow: none; flex: none; }
+/* Buddy: inline copies; the drawing and its states live in clients/streamlit/mascot/ */
+.sb-home .gb { margin: var(--sb-space-xl) auto var(--sb-space-sm); }
+.sb-header .gb { flex: none; }
 
 .sb-home {
   display: flex;
@@ -78,7 +79,6 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   gap: var(--sb-space-md);
   padding: var(--sb-space-xl) var(--sb-space-lg);
 }
-.sb-home .sb-orb { margin: var(--sb-space-xl) auto var(--sb-space-sm); }
 .sb-home h1 { margin: 0; font-size: 28px; }
 .sb-home p { margin: 0; color: var(--sb-muted); max-width: 420px; }
 
@@ -127,6 +127,14 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
 }
 [data-testid="stChatMessageAvatarUser"],
 [data-testid="stChatMessageAvatarAssistant"] { display: none; }
+/* Buddy, the assistant's avatar (an animated SVG data URI) */
+[data-testid="stChatMessageAvatarImage"] {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  background: transparent;
+  border-radius: 0;
+}
 
 [data-testid="stChatInput"] {
   border-radius: var(--sb-radius-pill);

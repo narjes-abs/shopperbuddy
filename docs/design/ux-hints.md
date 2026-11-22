@@ -1,6 +1,6 @@
 # UX hints (draft, not final)
 
-Owner's raw thoughts from 2026-11-21, kept as hints to take influence from, not as decisions. Visual style chosen: **Option A, Calm Mint** (`style-options.html`).
+Owner's raw thoughts from 2026-11-21, kept as hints to take influence from, not as decisions. Visual style chosen: **Option A, Calm Mint** (prototype removed, in git history as `docs/design/style-options.html`).
 
 ## What the owner said (paraphrased)
 

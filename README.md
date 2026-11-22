@@ -28,16 +28,16 @@ Conversations survive a restart: they are stored in `data/threads.sqlite`, and t
 | Path | What |
 |---|---|
 | `src/shopperbuddy/` | The backend: `config.py` (settings), `chat_models.py` (real or Demo model), `agent.py` (LangGraph graph with tools), `tools.py` (deal_search, discover), `deals.py` and `pricing.py` (total cost, no LLM math), `catalog.py` and `sample_catalog.json`, `cards.py` (result cards), `profile.py` (shopper profile in `data/app.sqlite`), `api.py` (HTTP API, streams replies as Server-Sent Events) |
-| `clients/streamlit/` | The Streamlit client; it only calls the API (ADR 0001) |
+| `clients/streamlit/` | The Streamlit client; it only calls the API (ADR 0001). `mascot/` is Buddy, the mascot (driven only by a `MascotState`); `mascot_feed.py` maps stream events to states |
 | `config/shopperbuddy.toml` | Developer settings: model name, system prompt, iteration limit, file paths |
 | `design/tokens.json` | Calm Mint design tokens; `uv run python scripts/build_theme.py` regenerates the Streamlit theme |
-| `docs/adr/` | Decisions; `docs/design/` style options and flow draft |
+| `docs/adr/` | Decisions; `docs/design/` style options, flow draft and the Buddy reference page (serve the repo root: `uv run python -m http.server 8765`) |
 
 ## API
 
 | Method | Path | Returns |
 |---|---|---|
-| `POST` | `/conversations/{id}/messages` with `{"text": "..."}` | `text/event-stream`: a `result` event per result card (JSON), then `token` events, then `done` (or `error`) |
+| `POST` | `/conversations/{id}/messages` with `{"text": "..."}` | `text/event-stream`: one `status` event (`{"phase": "searching"}`) when a tool starts, a `result` event per result card (JSON, or `type: "none"` when nothing matched), then `token` events, then `done` (or `error`) |
 | `GET` | `/conversations/{id}` | the conversation's items `{role, text, card}` (cards come back with `text` "") |
 | `GET` | `/profile` | assumption level, held discounts, `available_benefits`, country and currency |
 | `PUT` | `/profile` | any of `assumption_level` (1 to 5), `held_benefit_ids`, `benefits_answered`; unknown ids give 422 |

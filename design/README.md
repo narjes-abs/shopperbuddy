@@ -25,9 +25,9 @@ Writes `.streamlit/config.toml` (Streamlit theme, repo root) and `clients/stream
 
 Use these in `st.markdown(..., unsafe_allow_html=True)`:
 
-- `.sb-orb`: the 96px gradient orb; add `.sb-orb--small` (28px) for the header.
-- `.sb-home`: centred home block (orb, title, subtitle).
-- `.sb-header`: header row (small orb plus app name).
+- `.sb-home`: centred home block (Buddy, title, subtitle).
+- `.sb-header`: header row (small Buddy plus app name).
+- Buddy, the mascot, is not a class to use: call `mascot.render(MascotState.<state>, size)` from `clients/streamlit/mascot/`. Its colours are the `mascot` group in `tokens.json` (`--sb-mascot-*`, the same in light and dark).
 - `.sb-badge`: pill label, e.g. "Demo model"; `.sb-badge--warn` for caution colour.
 - `.sb-card` with `.sb-card__label`, `.sb-total` (big amount), `.sb-meta`, `.sb-next`: the deal card.
 - `.sb-chip`, `.sb-chip--warn`: small pills; `.sb-breakdown`: details table (last row is the total).

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import unquote
 
+import httpx
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -143,9 +145,81 @@ def test_invalid_conversation_id_starts_a_fresh_conversation(
     assert at.query_params["c"] != "a.b"
 
 
+def test_home_centre_shows_buddy_greeting(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    at = run_app(api_url, monkeypatch)
+    assert 'class="gb gb--greet"' in page_text(at)
+    assert "sb-orb" not in page_text(at)
+
+
+def test_assistant_avatars_are_buddy_images_and_header_shows_him(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at = click(run_app(api_url, monkeypatch), "Best price for a product")
+    at = click(at, "No discounts")
+    reloaded = run_app(api_url, monkeypatch, at.query_params["c"])
+    assistants = [m for m in reloaded.chat_message if m.name == "assistant"]
+    assert assistants
+    assert all(m.avatar.startswith("data:image/svg+xml") for m in assistants)
+    assert "gb--deal" in unquote(assistants[-1].avatar)
+    header = next(str(m.value) for m in reloaded.markdown if 'class="sb-header"' in str(m.value))
+    assert 'class="gb gb--' in header and "data-gb-live" in header
+
+
+def test_opening_greets_on_an_empty_home_and_on_a_reopened_conversation(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def runtime(at: AppTest) -> str:
+        return next(str(h.proto.body) for h in at.get("html") if "BuddyMascot" in str(h.proto.body))
+
+    home = run_app(api_url, monkeypatch)
+    assert 'class="gb gb--greet"' in page_text(home)  # first render on an empty home
+    assert '.set(["idle", "greet"])' in runtime(home)
+    home.chat_input[0].set_value("hello").run()
+    reopened = run_app(api_url, monkeypatch, home.query_params["c"])
+    assert '.set(["idle", "greet"])' in runtime(reopened)
+
+
+def test_after_reload_only_the_newest_reply_avatar_follows_the_live_state(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review S1: spec section 5, "the newest message uses the live state".
+    at = click(run_app(api_url, monkeypatch), "Best price for a product")
+    at = click(at, "No discounts")
+    reloaded = run_app(api_url, monkeypatch, at.query_params["c"])
+    avatars = [unquote(m.avatar) for m in reloaded.chat_message if m.name == "assistant"]
+    assert len(avatars) >= 2
+    assert "data-gb-live" in avatars[-1]
+    assert not any("data-gb-live" in a for a in avatars[:-1])
+
+
 def test_unreachable_api_shows_friendly_error_without_traceback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     at = run_app(f"http://127.0.0.1:{free_port()}", monkeypatch)
+    assert not at.exception
+    assert any("scripts/dev.sh" in e.value for e in at.error)
+    assert 'class="gb gb--oops"' in page_text(at)
+
+
+def test_page_installs_the_mascot_runtime_and_a_reply_feeds_it(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at = run_app(api_url, monkeypatch)
+    at.chat_input[0].set_value("hello").run()
+    scripts = " ".join(str(h.proto.body) for h in at.get("html"))
+    assert "BuddyMascot.install" in scripts
+    # The live slot keeps only its last feed: the turn ended with `done` -> Idle.
+    assert '"thinking", "talking", "idle"]' in scripts
+
+
+def test_choosing_a_discount_with_the_api_down_shows_the_friendly_error(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def api_down(self: object, **fields: object) -> dict[str, object]:
+        raise httpx.ConnectError("API is down")
+
+    at = click(run_app(api_url, monkeypatch), "Best price for a product")
+    monkeypatch.setattr("api_client.ApiClient.put_profile", api_down)
+    at = click(at, "No discounts")
     assert not at.exception
     assert any("scripts/dev.sh" in e.value for e in at.error)

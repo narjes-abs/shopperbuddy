@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -47,20 +48,20 @@ def test_empty_key_counts_as_no_key(tmp_path: Path) -> None:
     assert settings.model_api_key is None
 
 
-def test_relative_threads_path_resolves_against_repo_root(tmp_path: Path) -> None:
+def test_relative_threads_path_resolves_against_the_config_files_folder(tmp_path: Path) -> None:
     settings = load_settings(write_config(tmp_path), env={})
-    assert settings.threads_path == tmp_path / "data" / "threads.sqlite"
+    assert settings.threads_path == tmp_path / "config" / "data" / "threads.sqlite"
 
 
 def test_app_path_defaults_to_data_app_sqlite_when_not_configured(tmp_path: Path) -> None:
     settings = load_settings(write_config(tmp_path), env={})
-    assert settings.app_path == tmp_path / "data" / "app.sqlite"
+    assert settings.app_path == tmp_path / "config" / "data" / "app.sqlite"
 
 
 def test_app_path_reads_paths_app(tmp_path: Path) -> None:
     text = TOML.replace("[paths]\n", '[paths]\napp = "var/other.sqlite"\n')
     settings = load_settings(write_config(tmp_path, text), env={})
-    assert settings.app_path == tmp_path / "var" / "other.sqlite"
+    assert settings.app_path == tmp_path / "config" / "var" / "other.sqlite"
 
 
 def test_default_config_file_has_app_path() -> None:
@@ -72,3 +73,30 @@ def test_missing_model_name_names_the_key(tmp_path: Path) -> None:
     text = TOML.replace('name = "openai/gpt-4o-mini"\n', "")
     with pytest.raises(ValueError, match=r"model\.name"):
         load_settings(write_config(tmp_path, text), env={})
+
+
+def test_pricing_thresholds_default_when_table_absent(tmp_path: Path) -> None:
+    settings = load_settings(write_config(tmp_path), env={})
+    assert (settings.big_saving_share, settings.big_saving_amount) == (
+        Decimal("0.15"),
+        Decimal("50"),
+    )
+
+
+def test_pricing_table_overrides_thresholds(tmp_path: Path) -> None:
+    text = TOML + '\n[pricing]\nbig_saving_share = "0.2"\nbig_saving_amount = "75"\n'
+    settings = load_settings(write_config(tmp_path, text), env={})
+    assert (settings.big_saving_share, settings.big_saving_amount) == (
+        Decimal("0.2"),
+        Decimal("75"),
+    )
+
+
+def test_default_config_is_found_in_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_config(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    settings = load_settings(env={})
+    assert settings.model_name == "openai/gpt-4o-mini"
+    assert settings.threads_path == tmp_path / "config" / "data" / "threads.sqlite"

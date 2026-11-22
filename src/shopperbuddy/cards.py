@@ -61,6 +61,8 @@ class DealCard:
     runner_up: ShopTotal | None
     others: tuple[ShopTotal, ...]
     currency: str
+    saving: Decimal = Decimal("0")
+    big_saving: bool = False
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -76,6 +78,8 @@ class DealCard:
             "runner_up": self.runner_up.to_json() if self.runner_up else None,
             "others": [o.to_json() for o in self.others],
             "currency": self.currency,
+            "saving": _money(self.saving),
+            "big_saving": self.big_saving,
             "sample": True,
         }
 

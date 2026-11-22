@@ -7,11 +7,11 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from conftest import ScriptedChatModel
+from conftest import ScriptedChatModel, tool_call
 from fastapi.testclient import TestClient
 from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGenerationChunk, ChatResult
 
 from shopperbuddy.api import create_app
@@ -131,3 +131,32 @@ def test_health_reports_the_model_kind(tmp_path: Path) -> None:
     with TestClient(app) as client:
         response = client.get("/health")
     assert response.json() == {"status": "ok", "model": "demo"}
+
+
+def test_deal_search_turn_emits_one_status_before_the_first_result(tmp_path: Path) -> None:
+    script: list[str | AIMessage] = [tool_call("deal_search", {"product": "Sony WH-1000XM5"}), "Here you go"]
+    app = create_app(make_settings(tmp_path), ScriptedChatModel(script=script), "demo")
+    with TestClient(app) as client:
+        response = client.post("/conversations/s1/messages", json={"text": "price?"})
+    names = [name for name, _ in parse_sse(response.text)]
+    statuses = [data for name, data in parse_sse(response.text) if name == "status"]
+    assert statuses == [{"phase": "searching"}]
+    assert names.index("status") < names.index("result")
+
+
+def test_plain_reply_emits_no_status(tmp_path: Path) -> None:
+    app = create_app(make_settings(tmp_path), fake_model(), "demo")
+    with TestClient(app) as client:
+        response = client.post("/conversations/s2/messages", json={"text": "hi"})
+    assert "status" not in [name for name, _ in parse_sse(response.text)]
+
+
+def test_unknown_product_streams_a_none_result_but_history_omits_it(tmp_path: Path) -> None:
+    script: list[str | AIMessage] = [tool_call("deal_search", {"product": "Zorblax 9000"}), "Not found"]
+    app = create_app(make_settings(tmp_path), ScriptedChatModel(script=script), "demo")
+    with TestClient(app) as client:
+        response = client.post("/conversations/n1/messages", json={"text": "zorblax?"})
+        history = client.get("/conversations/n1").json()
+    results = [data for name, data in parse_sse(response.text) if name == "result"]
+    assert [r["type"] for r in results] == ["none"]
+    assert all((m["card"] or {}).get("type") != "none" for m in history["messages"])

@@ -113,3 +113,28 @@ def test_details_html_lists_other_shops_escaped_and_found_date() -> None:
     assert "Prices from the sample catalog, found 20 Nov" in html
     assert "Why it fits" not in html
     assert "Why it fits" in details_html(card, "<u>r</u>") and "<u>r</u>" not in details_html(card, "<u>r</u>")
+
+
+def _api_down(self: object, **fields: object) -> dict[str, object]:
+    raise httpx.ConnectError("API is down")
+
+
+def test_save_with_the_api_down_shows_the_friendly_error(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at = settings_app(api_url, monkeypatch)
+    monkeypatch.setattr("api_client.ApiClient.put_profile", _api_down)
+    at = click(at, "Save")
+    assert not at.exception
+    assert any("scripts/dev.sh" in e.value for e in at.error)
+
+
+def test_forget_with_the_api_down_shows_the_friendly_error(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    httpx.put(f"{api_url}/profile", json={"held_benefit_ids": ["soundshop-student"]})
+    at = settings_app(api_url, monkeypatch)
+    monkeypatch.setattr("api_client.ApiClient.put_profile", _api_down)
+    at = click(at, "Forget Student discount")
+    assert not at.exception
+    assert any("scripts/dev.sh" in e.value for e in at.error)

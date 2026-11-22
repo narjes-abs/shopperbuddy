@@ -7,8 +7,12 @@ from shopperbuddy.pricing import (
     Benefit,
     BreakdownStep,
     Offer,
+    SavingThresholds,
     StackingRule,
+    StepKind,
+    is_big_saving,
     rank_ways_to_buy,
+    saving_between,
 )
 
 FOUND = date(2026, 11, 20)
@@ -70,9 +74,9 @@ def test_coupon_lowers_total_and_breakdown_lists_each_item_in_order() -> None:
     assert best.offer.shop == "Alpha"
     assert best.total_cost == Decimal("95.00")
     assert best.breakdown == (
-        BreakdownStep("Price at Alpha", Decimal("100.00")),
-        BreakdownStep("Coupon ALPHA15", Decimal("-15.00")),
-        BreakdownStep("Shipping", Decimal("10.00")),
+        BreakdownStep("Price at Alpha", Decimal("100.00"), StepKind.PRICE),
+        BreakdownStep("Coupon ALPHA15", Decimal("-15.00"), StepKind.COUPON, "ALPHA15"),
+        BreakdownStep("Shipping", Decimal("10.00"), StepKind.SHIPPING),
     )
     assert options[1].offer.shop == "Beta"
     assert options[1].total_cost == Decimal("100.00")
@@ -99,10 +103,10 @@ def test_coupon_plus_cashback_when_rules_allow_both() -> None:
     # Cashback is 5% of what is paid for the product after coupons: 5% of 85.00.
     assert best.total_cost == Decimal("90.75")
     assert best.breakdown == (
-        BreakdownStep("Price at Alpha", Decimal("100.00")),
-        BreakdownStep("Coupon ALPHA15", Decimal("-15.00")),
-        BreakdownStep("Shipping", Decimal("10.00")),
-        BreakdownStep("Cashback CB5", Decimal("-4.25")),
+        BreakdownStep("Price at Alpha", Decimal("100.00"), StepKind.PRICE),
+        BreakdownStep("Coupon ALPHA15", Decimal("-15.00"), StepKind.COUPON, "ALPHA15"),
+        BreakdownStep("Shipping", Decimal("10.00"), StepKind.SHIPPING),
+        BreakdownStep("Cashback CB5", Decimal("-4.25"), StepKind.CASHBACK, "CB5"),
     )
     assert best.unconfirmed_stacking is False
 
@@ -122,9 +126,9 @@ def test_two_coupons_that_do_not_stack_are_never_combined() -> None:
     best = options[0]
     assert best.total_cost == Decimal("85.00")
     assert best.breakdown == (
-        BreakdownStep("Price at Alpha", Decimal("100.00")),
-        BreakdownStep("Coupon FIFTEEN", Decimal("-15.00")),
-        BreakdownStep("Shipping", Decimal("0")),
+        BreakdownStep("Price at Alpha", Decimal("100.00"), StepKind.PRICE),
+        BreakdownStep("Coupon FIFTEEN", Decimal("-15.00"), StepKind.COUPON, "FIFTEEN"),
+        BreakdownStep("Shipping", Decimal("0"), StepKind.SHIPPING),
     )
     assert best.unconfirmed_stacking is False
 
@@ -172,9 +176,9 @@ def test_shop_benefit_the_shopper_does_not_hold_is_ignored() -> None:
     best = options[0]
     assert best.total_cost == Decimal("85.00")
     assert best.breakdown == (
-        BreakdownStep("Price at Alpha", Decimal("100.00")),
-        BreakdownStep("Coupon ALPHA15", Decimal("-15.00")),
-        BreakdownStep("Shipping", Decimal("0")),
+        BreakdownStep("Price at Alpha", Decimal("100.00"), StepKind.PRICE),
+        BreakdownStep("Coupon ALPHA15", Decimal("-15.00"), StepKind.COUPON, "ALPHA15"),
+        BreakdownStep("Shipping", Decimal("0"), StepKind.SHIPPING),
     )
     assert best.unconfirmed_stacking is False
 
@@ -200,9 +204,9 @@ def test_points_are_valued_in_money_and_never_overstated() -> None:
     # 99.99 x 3 = 299.97, so 299 whole points; 299 x 0.005 = 1.495, rounded down to 1.49.
     assert best.total_cost == Decimal("103.49")
     assert best.breakdown == (
-        BreakdownStep("Price at Alpha", Decimal("99.99")),
-        BreakdownStep("Shipping", Decimal("4.99")),
-        BreakdownStep("Points LOYAL (299 points)", Decimal("-1.49")),
+        BreakdownStep("Price at Alpha", Decimal("99.99"), StepKind.PRICE),
+        BreakdownStep("Shipping", Decimal("4.99"), StepKind.SHIPPING),
+        BreakdownStep("Points LOYAL (299 points)", Decimal("-1.49"), StepKind.POINTS, "LOYAL (299 points)"),
     )
 
 
@@ -231,9 +235,9 @@ def test_coupon_larger_than_price_is_capped_at_the_price() -> None:
     best = options[0]
     assert best.total_cost == Decimal("5.00")
     assert best.breakdown == (
-        BreakdownStep("Price at Alpha", Decimal("10.00")),
-        BreakdownStep("Coupon BIG", Decimal("-10.00")),
-        BreakdownStep("Shipping", Decimal("5.00")),
+        BreakdownStep("Price at Alpha", Decimal("10.00"), StepKind.PRICE),
+        BreakdownStep("Coupon BIG", Decimal("-10.00"), StepKind.COUPON, "BIG"),
+        BreakdownStep("Shipping", Decimal("5.00"), StepKind.SHIPPING),
     )
 
 
@@ -253,3 +257,30 @@ def test_held_benefit_with_no_shop_applies_at_every_shop() -> None:
         ("Alpha", Decimal("98.00")),
         ("Beta", Decimal("98.98")),
     ]
+
+
+def test_saving_between_is_runner_up_minus_best() -> None:
+    assert saving_between(Decimal("268.99"), Decimal("300.00")) == Decimal("31.01")
+
+
+def test_saving_thresholds_default_to_15_percent_or_50() -> None:
+    t = SavingThresholds()
+    assert (t.share, t.amount) == (Decimal("0.15"), Decimal("50"))
+
+
+def test_big_saving_share_bound_is_inclusive() -> None:
+    t = SavingThresholds()
+    runner = Decimal("100.00")
+    assert is_big_saving(saving_between(Decimal("85.00"), runner), runner, t.share, t.amount)
+    assert not is_big_saving(saving_between(Decimal("85.01"), runner), runner, t.share, t.amount)
+
+
+def test_big_saving_amount_bound_is_inclusive() -> None:
+    t = SavingThresholds()
+    runner = Decimal("1000.00")
+    assert is_big_saving(Decimal("50.00"), runner, t.share, t.amount)
+    assert not is_big_saving(Decimal("49.99"), runner, t.share, t.amount)
+
+
+def test_zero_saving_is_never_big() -> None:
+    assert not is_big_saving(Decimal("0.00"), Decimal("100"), Decimal("0.15"), Decimal("50"))

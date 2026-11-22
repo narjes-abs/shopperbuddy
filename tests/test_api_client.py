@@ -84,6 +84,33 @@ def test_reply_tokens_collects_result_cards_and_keeps_streaming() -> None:
     assert cards == [{"type": "deal"}]
 
 
+def test_reply_tokens_skips_status_and_keeps_going_until_done() -> None:
+    events = [
+        StreamEvent("token", {"text": "a"}),
+        StreamEvent("status", {"phase": "searching"}),
+        StreamEvent("token", {"text": "b"}),
+        StreamEvent("done", {"conversation_id": "c", "model": "demo"}),
+        StreamEvent("token", {"text": "c"}),
+    ]
+    assert "".join(reply_tokens(events)) == "ab"
+
+
+def test_reply_tokens_does_not_collect_none_results() -> None:
+    cards: list[dict[str, Any]] = []
+    events = [
+        StreamEvent("result", {"type": "none", "message": "x"}),
+        StreamEvent("result", {"type": "deal"}),
+        StreamEvent("done", {"conversation_id": "c", "model": "demo"}),
+    ]
+    assert list(reply_tokens(events, cards)) == []
+    assert cards == [{"type": "deal"}]
+
+
+def test_parse_sse_yields_status_events() -> None:
+    lines = ["event: status", 'data: {"phase": "searching"}', ""]
+    assert list(parse_sse(lines)) == [StreamEvent("status", {"phase": "searching"})]
+
+
 def test_stream_result_card_and_history_card_from_live_api(api_url: str) -> None:
     client = ApiClient(api_url)
     events = list(client.send("cards1", "Best price for Sony WH-1000XM5"))

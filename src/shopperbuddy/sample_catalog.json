@@ -6,7 +6,7 @@
       "keywords": ["headphones", "headphone", "earphones"],
       "metrics": {
         "noise_cancel": {"label": "noise cancelling", "max": 5},
-        "battery_h": {"label": "battery life", "max": 60, "unit": "h"},
+        "battery_h": {"label": "battery life", "max": 60, "unit": "h", "chip_noun": "battery"},
         "comfort": {"label": "comfort", "max": 5}
       },
       "default_metrics": ["noise_cancel", "comfort", "battery_h"],
@@ -32,7 +32,7 @@
       "keywords": ["laptop", "laptops", "notebook"],
       "metrics": {
         "performance": {"label": "performance", "max": 5},
-        "battery_h": {"label": "battery life", "max": 20, "unit": "h"},
+        "battery_h": {"label": "battery life", "max": 20, "unit": "h", "chip_noun": "battery"},
         "portability": {"label": "portability", "max": 5}
       },
       "default_metrics": ["performance", "battery_h", "portability"],
