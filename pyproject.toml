@@ -32,6 +32,7 @@ packages = ["src/shopperbuddy"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "scripts", "clients/streamlit"]
+markers = ["live: calls the real model through OpenRouter; opt-in with SHOPPERBUDDY_LIVE=1"]
 
 [tool.mypy]
 strict = true

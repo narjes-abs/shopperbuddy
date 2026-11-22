@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from typing import Any
 
-from cards_view import day_month, money
+from cards_view import ago, day_month, money
 
 MAX_ROWS = 3
 
@@ -14,18 +14,6 @@ MAX_ROWS = 3
 def md_escape(text: str) -> str:
     """A button label is Markdown: show the shopper's own characters as typed ($, *, _, :, ...)."""
     return re.sub(r"([\\`*_\[\]$<>~|:#])", r"\\\1", text)
-
-
-def ago(now: datetime, then: datetime) -> str:
-    """How long ago, in the largest whole unit; under a minute (or in the future) is "just now"."""
-    seconds = int((now - then).total_seconds())
-    if seconds < 60:
-        return "just now"
-    if seconds < 3600:
-        return f"{seconds // 60} min ago"
-    if seconds < 86400:
-        return f"{seconds // 3600} h ago"
-    return f"{seconds // 86400} d ago"
 
 
 def result_line(result: dict[str, Any] | None) -> str:

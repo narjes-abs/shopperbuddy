@@ -121,3 +121,13 @@ def test_history_page_draws_html_in_a_title_as_text(
     at = open_history(api_url, monkeypatch)
     assert len(rows(at)) == 1
     assert "<script>" not in page_text(at).replace("\\<script\\>", "")
+
+
+def test_new_chat_on_the_page_is_the_primary_action_not_a_row(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed(api_url, monkeypatch, ["some q"])
+    at = open_history(api_url, monkeypatch)
+    new_chat = next(b for b in at.button if b.key == "history-new-chat")
+    assert new_chat.proto.type == "primary"
+    assert all(b.proto.type != "primary" for b in at.button if str(b.key).startswith("history-row-"))

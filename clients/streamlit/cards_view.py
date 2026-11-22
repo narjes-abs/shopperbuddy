@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from html import escape
 from typing import Any
 
@@ -28,23 +28,43 @@ def day_month(iso_date: str) -> str:
     return f"{d.day} {d:%b}"
 
 
+def ago(now: datetime, then: datetime) -> str:
+    """How long ago, in the largest whole unit; under a minute (or in the future) is "just now"."""
+    seconds = int((now - then).total_seconds())
+    if seconds < 60:
+        return "just now"
+    if seconds < 3600:
+        return f"{seconds // 60} min ago"
+    if seconds < 86400:
+        return f"{seconds // 3600} h ago"
+    return f"{seconds // 86400} d ago"
+
+
 def chips_html(chips: list[str], warn: list[str] | None = None) -> str:
     out = [f'<span class="sb-chip">{escape(c)}</span>' for c in chips]
     out += [f'<span class="sb-chip sb-chip--warn">{escape(c)}</span>' for c in warn or []]
     return "".join(out)
 
 
-def deal_card_html(card: dict[str, Any]) -> str:
+def deal_card_html(card: dict[str, Any], now: datetime | None = None) -> str:
+    """The deal card. `now` is only for a cached deal's "Found ... ago" line (default: the clock)."""
     best = card["best"]
     warn = ["Stacking not confirmed"] if card["unconfirmed_stacking"] else []
     sample = " · sample data" if card.get("sample") else ""
+    found = ""
+    if card.get("cached") and card.get("cached_at"):
+        then = datetime.fromisoformat(card["cached_at"])
+        found = f'<div class="sb-meta">Found {ago(now or datetime.now(UTC), then)}</div>'
+    warning = f'<div class="sb-warning">{escape(card["warning"])}</div>' if card.get("warning") else ""
     return (
         '<div class="sb-card">'
         f'<div class="sb-card__label">Total cost · {escape(card["product"]["name"])}</div>'
         f'<div class="sb-total">{escape(money(best["total_cost"], card["currency"]))}</div>'
         f'<div class="sb-meta">{escape(best["shop"])} · arrives {weekday(best["arrives_on"])}'
         f" · price from {day_month(best['found_on'])}{sample}</div>"
+        f"{found}"
         f"<div>{chips_html(card['chips'], warn)}</div>"
+        f"{warning}"
         "</div>"
     )
 

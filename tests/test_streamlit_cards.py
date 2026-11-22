@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from html import escape
 from typing import Any
+
+import pytest
 
 from cards_view import compare_tile_html, deal_card_html, money, next_best_html, weekday
 
@@ -112,3 +116,47 @@ def test_over_budget_chip_shows_once_as_warning() -> None:
 def test_deal_card_meta_ends_with_sample_data_only_for_sample_cards() -> None:
     assert "· sample data" in deal_card_html(deal())
     assert "sample data" not in deal_card_html({**deal(), "sample": False})
+
+
+NOW = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)
+STALE = "The best price (AudioHub) is 5 days old (found 2026-11-17). Check the shop before you buy."
+
+
+def test_deal_card_html_shows_the_stale_price_warning_text() -> None:
+    card = {**deal(), "warning": STALE}
+    html = deal_card_html(card, NOW)
+    assert 'class="sb-warning"' in html
+    assert escape(STALE) in html
+
+
+def test_deal_card_html_without_warning_has_no_warning_line() -> None:
+    assert "sb-warning" not in deal_card_html({**deal(), "warning": None}, NOW)
+    assert "sb-warning" not in deal_card_html(deal(), NOW)  # the field may be absent
+
+
+def test_deal_card_html_escapes_the_warning() -> None:
+    html = deal_card_html({**deal(), "warning": "<b>old</b>"}, NOW)
+    assert "<b>old</b>" not in html
+    assert "&lt;b&gt;old&lt;/b&gt;" in html
+
+
+@pytest.mark.parametrize(
+    ("cached_at", "line"),
+    [
+        ("2026-11-22T12:00:00Z", "Found just now"),
+        ("2026-11-22T11:59:01Z", "Found just now"),  # 59 s
+        ("2026-11-22T11:59:00Z", "Found 1 min ago"),  # 60 s
+        ("2026-11-22T11:00:01Z", "Found 59 min ago"),  # 3599 s
+        ("2026-11-22T11:00:00Z", "Found 1 h ago"),  # 3600 s
+        ("2026-11-22T10:00:00Z", "Found 2 h ago"),
+        ("2026-11-20T12:00:00Z", "Found 2 d ago"),
+    ],
+)
+def test_cached_deal_says_when_it_was_found(cached_at: str, line: str) -> None:
+    html = deal_card_html({**deal(), "cached": True, "cached_at": cached_at}, NOW)
+    assert line in html
+
+
+def test_fresh_deal_does_not_say_found() -> None:
+    assert "Found " not in deal_card_html({**deal(), "cached": False}, NOW)
+    assert "Found " not in deal_card_html(deal(), NOW)

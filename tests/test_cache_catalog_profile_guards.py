@@ -1,5 +1,5 @@
-"""Backend Should fixes from the review of 7bf6813: R2 cached deal and the benefits question,
-R3 `Catalog.sample` fails closed, R7 choice text, R8 profile ids checked against the app's catalog."""
+"""Cached deals respect the benefits question, `Catalog.sample` fails closed, the choice text reads as
+English, and profile benefit ids are checked against the app's own catalog."""
 
 from __future__ import annotations
 

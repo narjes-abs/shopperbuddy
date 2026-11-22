@@ -90,7 +90,7 @@ def render_history(client: ApiClient, came_from: str) -> None:
                 open_conversation(came_from)
             go_home()
         st.markdown('<div class="sb-header">All chats</div>', unsafe_allow_html=True, width="stretch")
-    if st.button("New chat", key="history-new-chat", width="stretch"):
+    if st.button("New chat", key="history-new-chat", type="primary", width="stretch"):
         go_home()
     try:
         items = client.conversations(HISTORY_ROWS)

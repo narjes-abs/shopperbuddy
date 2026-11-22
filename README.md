@@ -73,6 +73,17 @@ Run it before you rely on a model and before the live-model suite. It makes two 
 | `no_tool_call` | The model did not call the `ping` tool, so it could not search |
 | `error` | Any other failure; the message is not shown because it may echo the key |
 
+## Live-model tests
+
+`tests/test_live_model.py` runs a Deal search, a Discovery and a no-match conversation against the real model through OpenRouter. It checks behaviour, not wording: the total comes from code, the reply invents no price, a deal shows its arrival date, a list holds only catalog products. It is skipped by default (no network, no key needed), so `uv run pytest -q` stays offline. Run it on demand, for example before a milestone, after a prompt or model change, and before the review; it costs a few model calls:
+
+```bash
+uv run python -m shopperbuddy.model_check          # first: PASS means the key and model work
+SHOPPERBUDDY_LIVE=1 uv run pytest -q -m live       # needs OPENROUTER_API_KEY (environment or .env)
+```
+
+Without `SHOPPERBUDDY_LIVE=1` or without the key the tests are skipped and the reason says which. The key is never printed. A model can fail a check on a good day and pass it on the next; run a failing test twice before changing the prompt.
+
 ## Verify
 
 ```bash

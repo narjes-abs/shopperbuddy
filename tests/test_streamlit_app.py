@@ -258,3 +258,35 @@ def test_streamed_reply_avatar_is_marked_live(api_url: str, monkeypatch: pytest.
     at = ask_sony(run_app(api_url, monkeypatch))
     avatars = [unquote(m.avatar) for m in at.chat_message if m.name == "assistant"]
     assert avatars and "data-gb-live" in avatars[-1]
+
+
+def test_repeat_question_shows_the_cached_deal_with_when_it_was_found(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = click(ask_sony(run_app(api_url, monkeypatch)), "No discounts")
+    assert "AudioHub" in page_text(first)
+    assert "Found " not in page_text(first)  # a fresh deal says nothing about the cache
+    again = ask_sony(run_app(api_url, monkeypatch))  # the benefits are answered: straight to the cache
+    assert "Found just now" in page_text(again)
+
+
+def test_stale_price_warning_is_drawn_on_the_deal_card(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from api_client import ApiClient
+
+    warning = "The best price (AudioHub) is 5 days old (found 2026-11-17). Check the shop before you buy."
+    first = click(ask_sony(run_app(api_url, monkeypatch)), "No discounts")
+    conversation = first.query_params["c"]
+    real = ApiClient.history
+
+    def stale_history(self: ApiClient, conversation_id: str) -> list[dict[str, object]]:
+        items = real(self, conversation_id)
+        for item in items:
+            if isinstance(item["card"], dict) and item["card"]["type"] == "deal":
+                item["card"]["warning"] = warning
+        return items
+
+    monkeypatch.setattr(ApiClient, "history", stale_history)
+    at = run_app(api_url, monkeypatch, conversation)
+    assert warning in page_text(at)

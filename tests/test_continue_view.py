@@ -8,7 +8,8 @@ from pathlib import Path
 import httpx
 import pytest
 from api_client import ApiClient
-from continue_view import ago, md_escape, result_line
+from cards_view import ago
+from continue_view import md_escape, result_line
 from streamlit.testing.v1 import AppTest
 
 APP = str(Path(__file__).resolve().parents[1] / "clients" / "streamlit" / "app.py")

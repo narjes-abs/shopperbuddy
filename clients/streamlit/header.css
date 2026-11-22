@@ -4,7 +4,7 @@
   padding-bottom: var(--sb-space-md);
   border-bottom: 1px solid var(--sb-line);
 }
-.st-key-sb-header-row .sb-header { border-bottom: 0; padding-bottom: 0; }
+.st-key-sb-header-row .sb-header { border-bottom: 0; padding-bottom: 48px; }
 .st-key-nav-back button,
 [class*="st-key-chat-menu"] button {
   width: 36px;
@@ -27,10 +27,8 @@
   text-align: center;
   color: var(--sb-muted);
 }
-.sb-header:not(:has(svg)) { padding-left: var(--sb-space-xs); }
 .st-key-home-all-chats button { min-height: 32px; padding: 0 var(--sb-space-md); border-radius: var(--sb-radius-pill); font-size: 13px; }
-.st-key-sb-continue-head { gap: var(--sb-space-sm); }
-.st-key-sb-continue-head { flex-wrap: nowrap; align-items: center; margin-top: var(--sb-space-md); }
+.st-key-sb-continue-head { gap: var(--sb-space-sm); flex-wrap: nowrap; align-items: center; margin-top: var(--sb-space-md); }
 .st-key-sb-continue-head > * { min-width: 0; width: auto; }
 .st-key-sb-continue-head .sb-section { margin: 0 0 var(--sb-space-xs); }
 
@@ -66,9 +64,15 @@
   scrollbar-width: none;
   gap: var(--sb-space-sm);
   z-index: 101;
+  /* Fade the right edge: the cue that more chips scroll in from the side. */
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+  padding-right: 40px;
 }
 .st-key-home-chips::-webkit-scrollbar { display: none; }
 .st-key-home-chips > * { flex: none; width: auto; }
+/* The fixed chip row must not cover the last recent-chat row on a short screen. */
+[data-testid="stMainBlockContainer"]:has(.st-key-home-chips) { padding-bottom: 48px; }
 .st-key-home-chips button {
   min-height: 34px;
   padding: 0 var(--sb-space-md);
@@ -77,3 +81,24 @@
   white-space: nowrap;
 }
 .sb-try { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--sb-muted); }
+
+/* Stale-price warning on the deal card (MVP 06 R1) and the All chats page polish (UX 03 R1, R2). */
+.sb-warning {
+  margin-top: var(--sb-space-xs);
+  padding: var(--sb-space-sm) var(--sb-space-md);
+  border: 1px solid var(--sb-warn);
+  border-radius: var(--sb-radius-md);
+  color: var(--sb-warn);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+}
+.st-key-history-new-chat button {
+  background: var(--sb-accent);
+  border: 1px solid var(--sb-accent);
+  color: var(--sb-accent-fg);
+  font-weight: 600;
+  min-height: 44px;
+}
+.st-key-history-new-chat button p { color: var(--sb-accent-fg); }
+.st-key-history-new-chat { margin-bottom: var(--sb-space-md); }
