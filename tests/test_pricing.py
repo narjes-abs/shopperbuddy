@@ -3,6 +3,9 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
+from shopperbuddy import pricing
 from shopperbuddy.pricing import (
     Benefit,
     BreakdownStep,
@@ -284,3 +287,60 @@ def test_big_saving_amount_bound_is_inclusive() -> None:
 
 def test_zero_saving_is_never_big() -> None:
     assert not is_big_saving(Decimal("0.00"), Decimal("100"), Decimal("0.15"), Decimal("50"))
+
+
+def test_benefit_steps_carry_the_benefit_id_and_price_and_shipping_none() -> None:
+    from shopperbuddy.catalog import load_catalog
+
+    catalog = load_catalog()
+    options = rank_ways_to_buy(
+        [o.offer for o in catalog.offers_for("sony-wh1000xm5")],
+        catalog.deals,
+        catalog.shop_benefits,
+        (),
+        catalog.stacking_rules,
+    )
+    best = options[0]
+    assert best.offer.shop == "AudioHub"
+    assert [(s.kind.value, s.benefit_id) for s in best.breakdown] == [
+        ("price", None),
+        ("coupon", "audiohub-blackweek"),
+        ("shipping", None),
+    ]
+
+
+# --- F7.5: the one money formatter and the display rule for savings ---
+
+
+@pytest.mark.parametrize(
+    ("amount", "text"),
+    [
+        ("0", "0.00"),
+        ("0.01", "0.01"),
+        ("0.99", "0.99"),
+        ("1", "1.00"),
+        ("268.9", "268.90"),
+        ("-15", "-15.00"),
+        ("0.005", "0.01"),
+        ("0.004", "0.00"),
+        ("99999999.99", "99999999.99"),
+    ],
+)
+def test_format_money_has_two_decimals_and_no_symbol(amount: str, text: str) -> None:
+    assert pricing.format_money(Decimal(amount)) == text
+
+
+@pytest.mark.parametrize(
+    ("saving", "shown"),
+    [
+        ("0", "0"),
+        ("0.01", "0"),
+        ("0.99", "0"),
+        ("1.00", "1.00"),
+        ("1.019", "1.01"),
+        ("-5", "0"),
+        ("99999999.999", "99999999.99"),
+    ],
+)
+def test_display_saving_hides_under_one_and_rounds_down(saving: str, shown: str) -> None:
+    assert pricing.display_saving(Decimal(saving)) == Decimal(shown)

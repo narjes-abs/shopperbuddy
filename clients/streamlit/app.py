@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -11,18 +12,15 @@ import mascot
 import streamlit as st
 from api_client import API_DOWN, CONVERSATION_ID, MAX_TEXT, ApiClient, api_url_from_env, reply_tokens
 from cards_view import render_card
+from continue_view import MAX_ROWS, row_label
 from dialogs import settings_dialog
 from mascot import MascotState
 from mascot_feed import TurnFeed, ended_state, watch
+from views import route
 
-STARTERS = {
-    "Best price for a product": "Best price for Sony WH-1000XM5, delivered by Friday",
-    "Help me choose": "Headphones for flights under €300",
-}
 PENDING_KEY = "pending_text"
 MASCOT_TURN_KEY = "mascot_turn"
 PROMISE = "I find the real total cost: price, delivery, fees, your discounts."
-DEMO_BADGE = "Demo model: add a key in .env for real answers"
 
 
 def merge_history(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -38,35 +36,138 @@ def merge_history(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return groups
 
 
-def render_home() -> str | None:
-    """The empty-conversation screen; returns the starter text the shopper clicked, if any."""
+HISTORY_ROWS = 50
+EMPTY_HISTORY = "No chats yet. Ask anything to start one."
+
+
+def open_conversation(conversation_id: str) -> None:
+    st.query_params.from_dict({"view": "chat", "c": conversation_id})
+    st.rerun()
+
+
+def render_rows(items: list[dict[str, Any]], prefix: str) -> None:
+    """One full-width button per conversation; a tap opens it."""
+    now = datetime.now(UTC)
+    for item in items:
+        if st.button(row_label(item, now), key=f"{prefix}-{item['id']}", width="stretch"):
+            if prefix == "continue":
+                st.query_params["c"] = item["id"]
+                st.rerun()
+            open_conversation(item["id"])
+
+
+def render_continue(items: list[dict[str, Any]]) -> None:
+    """Up to three recent conversations as buttons, with a link to all of them."""
+    with st.container(key="sb-continue-head", horizontal=True, horizontal_alignment="distribute", vertical_alignment="bottom"):
+        st.markdown('<div class="sb-section">Continue</div>', unsafe_allow_html=True, width="content")
+        if st.button("All chats", key="home-all-chats", width="content"):
+            st.query_params["view"] = "history"
+            st.rerun()
+    render_rows(items, "continue")
+
+
+def render_chips(client: ApiClient) -> str | None:
+    """The suggestion chips above the ask bar; the text of the one tapped. No chips if the call fails."""
+    try:
+        items = client.suggestions()
+    except httpx.HTTPError:
+        return None
+    chosen = None
+    with st.container(key="home-chips", horizontal=True, vertical_alignment="center"):
+        if items:
+            st.markdown('<span class="sb-try">Try</span>', unsafe_allow_html=True, width="content")
+        for item in items:
+            if st.button(item["label"], key=f"chip-{item['id']}", width="content"):
+                chosen = item["text"]
+    return chosen
+
+
+def render_history(client: ApiClient, came_from: str) -> None:
+    """The All chats page: back arrow, New chat, then up to 50 rows, newest first."""
+    with st.container(key="sb-header-row", horizontal=True, vertical_alignment="center"):
+        if st.button("←", key="nav-back", help="Back", width="content"):
+            if CONVERSATION_ID.fullmatch(came_from):
+                open_conversation(came_from)
+            go_home()
+        st.markdown('<div class="sb-header">All chats</div>', unsafe_allow_html=True, width="stretch")
+    if st.button("New chat", key="history-new-chat", width="stretch"):
+        go_home()
+    try:
+        items = client.conversations(HISTORY_ROWS)
+    except httpx.HTTPError:
+        st.error(API_DOWN)
+        return
+    if not items:
+        st.markdown(f'<div class="sb-empty">{EMPTY_HISTORY}</div>', unsafe_allow_html=True)
+        return
+    render_rows(items, "history-row")
+
+
+def render_home(client: ApiClient) -> str | None:
+    """The start screen; returns the chip text the shopper tapped, if any."""
+    try:
+        recent = client.conversations(MAX_ROWS)
+    except httpx.HTTPError:
+        recent = []
+    with st.container(key="home-header", horizontal=True, horizontal_alignment="right"):
+        if st.button("Settings", key="home-settings", help="Settings", width="content"):
+            st.session_state["open_settings"] = True
+            st.rerun()
+    promise = "" if recent else f"<p>{PROMISE}</p>"
     st.markdown(
         f'<div class="sb-home">{mascot.render(MascotState.GREET, 120, live=True)}'
-        f"<h1>What are you shopping for?</h1><p>{PROMISE}</p></div>",
+        f"<h1>What are you shopping for today?</h1>{promise}</div>",
         unsafe_allow_html=True,
     )
-    chosen = None
-    for column, (label, example) in zip(st.columns(len(STARTERS)), STARTERS.items()):
-        if column.button(label, key=f"starter-{label}", width="stretch"):
-            chosen = example
-        column.caption(f"“{example}”")
-    return chosen
+    if recent:
+        render_continue(recent)
+    return render_chips(client)
+
+
+def go_home() -> None:
+    st.query_params.clear()
+    st.rerun()
+
+
+def render_header(client: ApiClient, model_kind: str, state: MascotState) -> None:
+    """Back arrow, title pill, menu. A horizontal container keeps them on one line at phone width."""
+    with st.container(key="sb-header-row", horizontal=True, vertical_alignment="center"):
+        if st.button("←", key="nav-back", help="Back", width="content"):
+            go_home()
+        demo = '<span class="sb-badge">Demo</span>' if model_kind == "demo" else ""
+        st.markdown(
+            f'<div class="sb-header">{mascot.render(state, 32, live=True)}ShopperBuddy{demo}</div>',
+            unsafe_allow_html=True,
+            width="stretch",
+        )
+        # A new key per Settings open rebuilds the popover closed; Streamlit keeps a popover open otherwise.
+        with st.popover("⋮", key=f"chat-menu-{st.session_state.get('menu_gen', 0)}", help="Menu"):
+            if st.button("New chat", key="menu-new-chat", width="stretch"):
+                go_home()
+            if st.button("All chats", key="menu-all-chats", width="stretch"):
+                st.query_params.from_dict({"view": "history", "from": st.query_params.get("c", "")})
+                st.rerun()
+            if st.button("Settings", key="menu-settings", width="stretch"):
+                st.session_state["menu_gen"] = st.session_state.get("menu_gen", 0) + 1
+                st.session_state["open_settings"] = True
+                st.rerun()
 
 
 def main() -> None:
     st.set_page_config(page_title="ShopperBuddy", page_icon="🛒", layout="centered")
-    css = (Path(__file__).parent / "theme.css").read_text(encoding="utf-8")
-    st.markdown(f"<style>{css}{mascot.page_css()}</style>", unsafe_allow_html=True)
+    css = "".join(
+        (Path(__file__).parent / name).read_text(encoding="utf-8") for name in ("theme.css", "header.css")
+    )
+    avatar = f'.st-key-home-settings button {{ background-image: url("{mascot.data_uri(MascotState.IDLE)}"); }}'
+    st.markdown(f"<style>{css}{mascot.page_css()}{avatar}</style>", unsafe_allow_html=True)
 
-    conversation_id = st.query_params.get("c")
-    if not conversation_id or not CONVERSATION_ID.fullmatch(conversation_id):
-        conversation_id = uuid4().hex
-        st.query_params["c"] = conversation_id
-
+    params = st.query_params
+    requested = params.get("c", "")
     client = ApiClient(api_url_from_env())
     try:
         model_kind = client.health()
-        history = client.history(conversation_id)
+        valid = bool(CONVERSATION_ID.fullmatch(requested))
+        history = client.history(requested) if valid else []
     except httpx.HTTPError:
         st.error(API_DOWN)
         st.markdown(
@@ -75,17 +176,29 @@ def main() -> None:
         )
         st.stop()
 
-    if model_kind == "demo":
-        st.markdown(f'<span class="sb-badge sb-badge--warn">{DEMO_BADGE}</span>', unsafe_allow_html=True)
-
+    view = route(params, bool(history))
+    if view == "history":
+        render_history(client, params.get("from", ""))
+        st.stop()
     typed = st.chat_input("Ask anything", max_chars=MAX_TEXT)
     home = st.empty()
     starter = None
-    if not history and not typed:
+    if view == "home" and not typed:
+        history = []
+        for stale in ("c", "view", "from"):  # Home carries no conversation
+            params.pop(stale, None)
         with home.container():
-            starter = render_home()
+            starter = render_home(client)
     # A question choice sets this, then reruns: the label goes out as the shopper's next message.
     pending = typed or starter or st.session_state.pop(PENDING_KEY, None)
+    if view == "home" and pending:
+        # The first message creates the conversation and moves to the chat view.
+        history = []
+        requested = uuid4().hex
+        params["view"] = "chat"
+        params["c"] = requested
+        view = "chat"
+    conversation_id = requested
     if pending:
         home.empty()
 
@@ -97,17 +210,10 @@ def main() -> None:
     # The page runtime installs once and keeps the live copies in step (mascot module).
     # Opening the app greets once (home or a reopened conversation), then rests.
     st.html(mascot.runtime_html(header_state), unsafe_allow_javascript=True)
-    if history or pending:
-        # A horizontal container keeps the gear on the header line at phone width (columns stack).
-        with st.container(key="sb-header-row", horizontal=True, vertical_alignment="center"):
-            st.markdown(
-                f'<div class="sb-header">{mascot.render(header_state, 32, live=True)}ShopperBuddy'
-                '<span class="sb-badge">Sample data</span></div>',
-                unsafe_allow_html=True,
-                width="stretch",
-            )
-            if st.button("⚙", key="settings-open", help="Settings", width="content"):
-                settings_dialog(client)
+    if view == "chat":
+        render_header(client, model_kind, header_state)
+    if st.session_state.pop("open_settings", False):
+        settings_dialog(client, model_kind)
     clicked = None
     for index, group in enumerate(groups):
         if group["role"] == "shopper":

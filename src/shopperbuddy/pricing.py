@@ -7,9 +7,9 @@ what comes back.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from enum import StrEnum
 from itertools import combinations
 from typing import Literal
@@ -78,6 +78,8 @@ class BreakdownStep:
     amount: Decimal
     kind: StepKind
     benefit: str = ""
+    # The id of the benefit this step applied; read by code, never from the label text.
+    benefit_id: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -178,19 +180,19 @@ def _price(offer: Offer, combo: Sequence[Benefit]) -> PricedOption:
     for b in combo:
         if b.kind == "coupon":
             off = min(b.amount, paid_for_product)  # a coupon cannot go below zero
-            steps.append(BreakdownStep(f"Coupon {b.name}", -off, StepKind.COUPON, b.name))
+            steps.append(BreakdownStep(f"Coupon {b.name}", -off, StepKind.COUPON, b.name, b.id))
             paid_for_product -= off
     steps.append(BreakdownStep("Shipping", offer.shipping, StepKind.SHIPPING))
     for b in combo:
         if b.kind == "cashback":
             back = _round_saving_down(paid_for_product * b.rate)
-            steps.append(BreakdownStep(f"Cashback {b.name}", -back, StepKind.CASHBACK, b.name))
+            steps.append(BreakdownStep(f"Cashback {b.name}", -back, StepKind.CASHBACK, b.name, b.id))
     for b in combo:
         if b.kind == "points":
             points = int(paid_for_product * b.rate)  # whole points, never rounded up
             worth = _round_saving_down(points * b.point_value)
             label = f"{b.name} ({points} points)"
-            steps.append(BreakdownStep(f"Points {label}", -worth, StepKind.POINTS, label))
+            steps.append(BreakdownStep(f"Points {label}", -worth, StepKind.POINTS, label, b.id))
     total = sum((step.amount for step in steps), Decimal("0"))
     return PricedOption(
         offer=offer, total_cost=total, breakdown=tuple(steps), unconfirmed_stacking=False
@@ -202,6 +204,20 @@ def _round_saving_down(saving: Decimal) -> Decimal:
     return saving.quantize(CENT, rounding=ROUND_DOWN)
 
 
+def format_money(amount: Decimal) -> str:
+    """The one way money is written for the shopper: plain digits, two decimals, no symbol.
+
+    Rounds half up (0.005 gives 0.01); the old `f"{x:.2f}"` rounded half to even.
+    """
+    return f"{amount.quantize(CENT, rounding=ROUND_HALF_UP):.2f}"
+
+
+def display_saving(saving: Decimal) -> Decimal:
+    """A saving as it may be shown: rounded down to the cent, and 0 when under 1.00."""
+    shown = _round_saving_down(saving)
+    return shown if shown >= 1 else Decimal("0")
+
+
 @dataclass(frozen=True)
 class SavingThresholds:
     """When a saving counts as big: a share of the runner-up total, or a flat amount.
@@ -211,6 +227,7 @@ class SavingThresholds:
 
     share: Decimal = Decimal("0.15")
     amount: Decimal = Decimal("50")
+    runner_up_margin: Decimal = Decimal("30")  # show the runner-up only within this gap (inclusive)
 
 
 def saving_between(best: Decimal, next_best: Decimal) -> Decimal:

@@ -86,6 +86,9 @@ _Avoid_: Memory level, namespace
 A previously found best deal for a product, kept with the date it was found so it can be reused while still fresh.
 _Avoid_: Saved price, stored result
 
+**Stale price**:
+A price whose date is older than `[cache] price_stale_days` (the limit itself is still fresh). A card showing one carries a `warning`; a cached deal older than `[cache] deal_fresh_hours` is not reused.
+
 **Assumption level**:
 A shopper-set range controlling how readily the assistant treats something it inferred about the shopper as true instead of asking; higher means it asks less.
 _Avoid_: Confidence threshold, trust slider, strictness
@@ -119,6 +122,18 @@ _Avoid_: Product list, gallery
 **Quick question**:
 A result card that asks the shopper one thing (for example which discounts they hold) before a total cost can be right; its choices are buttons.
 _Avoid_: Prompt, form
+
+**Conversation index**:
+One row per conversation in the app file (title, last activity, last result, and what it is about), so a shopper can find a conversation again; the messages stay in the threads file.
+_Avoid_: History table, chat list
+
+**Last result**:
+The facts of a conversation's newest deal card, or the best fit of its newest compare grid (product, total cost, shop, price date), copied from the card and kept in the conversation index; nothing is computed.
+_Avoid_: Summary, last answer
+
+**Continue**:
+The Home section that lists the three newest conversations as buttons, each with its title, last result and how long ago; hidden when there are none.
+_Avoid_: Recents, history
 
 **Home**:
 The start screen, with the greeting, recent conversations, trend cards, suggestion chips and the ask bar.

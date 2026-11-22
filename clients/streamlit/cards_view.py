@@ -12,6 +12,10 @@ SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£"}
 
 
 def money(amount: str, currency: str) -> str:
+    """Put the currency symbol before an amount the API already formatted (`pricing.format_money`).
+
+    The client never rounds or adds money: it does not import the backend package (ADR 0001).
+    """
     return f"{SYMBOLS.get(currency, currency + ' ')}{amount}"
 
 
@@ -33,12 +37,13 @@ def chips_html(chips: list[str], warn: list[str] | None = None) -> str:
 def deal_card_html(card: dict[str, Any]) -> str:
     best = card["best"]
     warn = ["Stacking not confirmed"] if card["unconfirmed_stacking"] else []
+    sample = " · sample data" if card.get("sample") else ""
     return (
         '<div class="sb-card">'
         f'<div class="sb-card__label">Total cost · {escape(card["product"]["name"])}</div>'
         f'<div class="sb-total">{escape(money(best["total_cost"], card["currency"]))}</div>'
         f'<div class="sb-meta">{escape(best["shop"])} · arrives {weekday(best["arrives_on"])}'
-        f" · price from {day_month(best['found_on'])}</div>"
+        f" · price from {day_month(best['found_on'])}{sample}</div>"
         f"<div>{chips_html(card['chips'], warn)}</div>"
         "</div>"
     )
@@ -97,6 +102,8 @@ def render_compare(card: dict[str, Any], key: str) -> None:
             column.markdown(compare_tile_html(item, card["currency"]), unsafe_allow_html=True)
             if column.button("Details ›", key=f"{key}-details-{start + offset}"):
                 details_dialog(item)
+    if card.get("sample"):
+        st.markdown('<div class="sb-next">Prices from the sample catalog</div>', unsafe_allow_html=True)
 
 
 def render_question(card: dict[str, Any], key: str, active: bool) -> dict[str, Any] | None:

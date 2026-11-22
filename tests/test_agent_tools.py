@@ -55,7 +55,7 @@ def test_deal_search_returns_a_deal_card_then_the_final_text(tmp_path: Path) -> 
 
 
 def test_discover_returns_a_compare_card_with_four_items(tmp_path: Path) -> None:
-    script = [tool_call("discover", {"need": "Headphones for flights", "budget": "300"}), FINAL]
+    script = [tool_call("search_products", {"need": "Headphones for flights", "budget": "300"}), FINAL]
     messages = run(tmp_path, script, Profile(benefits_answered=True))
     (tool_message,) = tool_messages(messages)
     card = json.loads(str(tool_message.content))
@@ -81,7 +81,7 @@ def test_unanswered_profile_gets_a_question_card(tmp_path: Path) -> None:
 
 
 def test_discover_without_a_budget_is_allowed(tmp_path: Path) -> None:
-    script = [tool_call("discover", {"need": "Headphones for flights"}), FINAL]
+    script = [tool_call("search_products", {"need": "Headphones for flights"}), FINAL]
     messages = run(tmp_path, script, Profile(benefits_answered=True))
     (tool_message,) = tool_messages(messages)
     assert json.loads(str(tool_message.content))["type"] == "compare"
@@ -93,3 +93,13 @@ def test_recursion_limit_still_stops_a_tool_loop(tmp_path: Path) -> None:
     ]
     with pytest.raises(GraphRecursionError):
         run(tmp_path, script, Profile(benefits_answered=True), limit=4)
+
+
+def test_discover_with_unknown_metric_returns_the_available_ones(tmp_path: Path) -> None:
+    script = [tool_call("search_products", {"need": "headphones", "metrics": ["colour"]}), FINAL]
+    messages = run(tmp_path, script, Profile(benefits_answered=True))
+    (tool_message,) = tool_messages(messages)
+    assert json.loads(str(tool_message.content)) == {
+        "type": "unknown_metric",
+        "available": ["noise cancelling", "battery life", "comfort"],
+    }

@@ -7,17 +7,17 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from dialogs import breakdown_html, details_html
-from test_streamlit_app import button_labels, click, page_text, run_app
+from test_streamlit_app import ask_sony, button_labels, click, page_text, run_app
 from test_streamlit_cards import deal
 
 
 def deal_page(api_url: str, monkeypatch: pytest.MonkeyPatch) -> AppTest:
-    at = click(run_app(api_url, monkeypatch), "Best price for a product")
+    at = ask_sony(run_app(api_url, monkeypatch))
     return click(at, "No discounts")
 
 
 def chat_page(api_url: str, monkeypatch: pytest.MonkeyPatch) -> AppTest:
-    """The header (with the ⚙ button) shows once a conversation has started."""
+    """The header (with the menu) shows once a conversation has started."""
     at = run_app(api_url, monkeypatch)
     return at.chat_input[0].set_value("hello").run()
 
@@ -44,14 +44,15 @@ def test_details_on_first_compare_item_shows_why_it_fits(
     assert "Why it fits" in text and "Best battery life in this list" in text
 
 
-def test_settings_button_opens_dialog_with_slider_and_benefits(
+def test_settings_in_the_menu_opens_dialog_with_slider_and_benefits(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    at = click(chat_page(api_url, monkeypatch), "⚙")
+    at = click(chat_page(api_url, monkeypatch), "Settings")
     assert not at.exception
     slider = next(s for s in at.slider if s.label == "Assumption level")
     assert slider.value == 3 and slider.min == 1 and slider.max == 5
     assert "Student discount" in [c.label for c in at.checkbox]
+    assert "Demo: scripted answers on sample data" in " ".join(c.value for c in at.caption)
 
 
 def settings_body() -> None:

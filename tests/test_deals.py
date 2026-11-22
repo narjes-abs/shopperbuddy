@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 from decimal import Decimal
 
 import pytest
 
 from shopperbuddy.cards import CompareCard, DealCard, QuestionCard
 from shopperbuddy.catalog import Catalog, load_catalog
-from shopperbuddy.deals import _build_deal, deal_search, discover, parse_budget
+from shopperbuddy.deals import UnknownMetric, _build_deal, deal_search, discover, parse_budget
 from shopperbuddy.pricing import SavingThresholds
 from shopperbuddy.profile import Profile
 
@@ -63,7 +64,7 @@ def test_deal_search_assumes_at_level_four(catalog: Catalog) -> None:
 
 def test_deal_search_no_question_when_no_benefit_applies(catalog: Catalog) -> None:
     # No shop benefit exists at the shops that sell this product.
-    card = deal_search(catalog, "Nike Pegasus 41", Profile(), TODAY)
+    card = deal_search(catalog, "Dell XPS 13", Profile(), TODAY)
     assert isinstance(card, DealCard)
 
 
@@ -125,7 +126,8 @@ def test_discover_chips_and_order(catalog: Catalog) -> None:
 
 
 def test_discover_without_matching_word_uses_default_metrics(catalog: Catalog) -> None:
-    card = discover(catalog, "headphones", None, ANSWERED, TODAY)
+    defaults = {"headphones": ("noise_cancel", "comfort", "battery_h")}
+    card = discover(catalog, "headphones", None, ANSWERED, TODAY, default_metrics=defaults)
     assert card is not None
     assert card.metrics == ("noise cancelling", "comfort", "battery life")
     assert card.budget is None
@@ -184,3 +186,78 @@ def test_deal_card_without_runner_up_has_zero_saving(catalog: Catalog) -> None:
     data = card.to_json()
     assert data["saving"] == "0.00"
     assert data["big_saving"] is False
+
+
+def test_product_detail_leaves_out_a_shop_benefit_of_a_shop_that_does_not_sell_it(
+    catalog: Catalog,
+) -> None:
+    from dataclasses import replace
+
+    from shopperbuddy.deals import product_detail
+    from shopperbuddy.pricing import Benefit
+
+    elsewhere = Benefit("far-coupon", "Far coupon", "coupon", "NoSuchShop", amount=Decimal("5"))
+    anywhere = Benefit("card-points", "Card points", "points", None, rate=Decimal("1"),
+                       point_value=Decimal("0.01"))
+    small = replace(catalog, deals=(), shop_benefits=(elsewhere, anywhere))
+    detail = product_detail(small, "sony-wh1000xm5", ANSWERED, TODAY)
+    assert detail is not None
+    assert [b.id for b in detail.benefits] == ["card-points"]
+    assert product_detail(small, "no-such-product", ANSWERED, TODAY) is None
+
+
+# --- Runner-up only inside the configured margin (MVP 05) ---
+# Sony with no benefits: best AudioHub 283.99 - 15.00 = 268.99, next TechMarkt 289.99; gap 21.00.
+
+
+def _sony_card(margin: str) -> Any:
+    thresholds = SavingThresholds(runner_up_margin=Decimal(margin))
+    return deal_search(
+        load_catalog(), "Sony WH-1000XM5", Profile(benefits_answered=True), date(2026, 11, 21), thresholds
+    )
+
+
+@pytest.mark.parametrize(
+    ("margin", "shown"), [("21.00", True), ("21.01", True), ("20.99", False), ("0", False)]
+)
+def test_runner_up_is_shown_only_when_the_gap_is_within_the_margin(margin: str, shown: bool) -> None:
+    card = _sony_card(margin)
+    assert (card.runner_up is not None) is shown
+    assert card.best.shop == "AudioHub"
+
+
+def test_runner_up_gap_under_one_euro_shows_a_saving_of_zero_on_the_card(catalog: Catalog) -> None:
+    # Bose QC Ultra: best AudioHub 289.00 + 4.99 - 15.00 = 278.99, next SoundShop 279.00: gap 0.01.
+    card = deal_search(catalog, "Bose QC Ultra", ANSWERED, TODAY)
+    assert isinstance(card, DealCard)
+    assert card.to_json()["saving"] == "0.00"
+
+
+def test_metrics_wanted_replace_the_metrics_chosen_from_the_need(catalog: Catalog) -> None:
+    card = discover(
+        catalog, "Headphones for flights", None, ANSWERED, TODAY, metrics_wanted=["Comfort", "battery_h"]
+    )
+    assert card is not None
+    assert card.metrics == ("comfort", "battery life")
+
+
+@pytest.mark.parametrize("names", [[], ["colour"], ["comfort", ""]])
+def test_unknown_or_no_metric_raises_with_the_available_ones(
+    catalog: Catalog, names: list[str]
+) -> None:
+    with pytest.raises(UnknownMetric) as raised:
+        discover(catalog, "headphones", None, ANSWERED, TODAY, metrics_wanted=names)
+    assert raised.value.available == ("noise cancelling", "battery life", "comfort")
+
+
+def test_configured_default_metrics_are_used_when_the_need_names_none(catalog: Catalog) -> None:
+    card = discover(
+        catalog, "headphones", None, ANSWERED, TODAY, default_metrics={"headphones": ("comfort",)}
+    )
+    assert card is not None and card.metrics == ("comfort",)
+
+
+def test_without_configured_defaults_every_metric_of_the_category_counts(catalog: Catalog) -> None:
+    card = discover(catalog, "headphones", None, ANSWERED, TODAY)
+    assert card is not None
+    assert card.metrics == ("noise cancelling", "battery life", "comfort")

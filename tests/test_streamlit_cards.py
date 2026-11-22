@@ -107,3 +107,8 @@ def test_over_budget_chip_shows_once_as_warning() -> None:
     html = compare_tile_html(item, "EUR")
     assert html.count("Over budget") == 1
     assert "sb-chip--warn" in html
+
+
+def test_deal_card_meta_ends_with_sample_data_only_for_sample_cards() -> None:
+    assert "· sample data" in deal_card_html(deal())
+    assert "sample data" not in deal_card_html({**deal(), "sample": False})

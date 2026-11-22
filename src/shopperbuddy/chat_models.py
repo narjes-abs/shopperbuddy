@@ -20,11 +20,13 @@ from shopperbuddy.catalog import Catalog
 from shopperbuddy.config import Settings
 from shopperbuddy.deals import parse_budget
 
+Goal = Literal["deal", "discover", "unclear"]
 ModelKind = Literal["demo", "openrouter"]
 
 REPLY_BY_CARD = {
     "deal": "Here is the lowest total cost I found in the sample catalog.",
     "question": "One thing first, so the total is right.",
+    "unknown_metric": "I cannot judge by that. Keep at least one of the metrics from the last list.",
     "compare": "Here are the best fits from the sample catalog. Tap a card for details.",
 }
 NONE_REPLY = "I could not find that in the sample catalog. Try a product like the Sony headphones."
@@ -42,32 +44,128 @@ def _card(message: ToolMessage) -> dict[str, Any]:
     return card if isinstance(card, dict) else {}
 
 
+def _latest_card(messages: Sequence[BaseMessage]) -> dict[str, Any] | None:
+    """The newest tool result that is not a `saved` note (it comes in the same round as a card)."""
+    for m in reversed(messages):
+        if isinstance(m, ToolMessage) and (card := _card(m)).get("type") != "saved":
+            return card
+    return None
+
+
+_ADD_WORDS = ("add ", "include ", "also ", " with ")
+_DROP_WORDS = ("drop ", "without ", "ignore ", "skip ", "remove ", "forget ")
+_PICK_WORDS = ("best one", "best fit", "first one", "top one", "that one", "this one", "top pick")
+
+
+def _latest_compare(messages: Sequence[BaseMessage]) -> dict[str, Any] | None:
+    card = _latest_card(messages[:-1])
+    return card if card is not None and card.get("type") == "compare" else None
+
+
+def _changed_metrics(
+    text: str, messages: Sequence[BaseMessage], catalog: Catalog
+) -> tuple[dict[str, Any], list[str]] | None:
+    """The shopper adds or drops a metric of the last list: the card and the new metric list."""
+    card = _latest_compare(messages)
+    category = catalog.find_category(str(card["need"])) if card else None
+    if card is None or category is None:
+        return None
+    lowered = f" {text.casefold()} "
+    named = [
+        label
+        for label in (str(m["label"]) for m in catalog.categories[category]["metrics"].values())  # type: ignore[attr-defined]
+        if label.casefold() in lowered
+    ]
+    current = [str(m) for m in card["metrics"]]
+    if named and any(w in lowered for w in _DROP_WORDS):
+        return card, [m for m in current if m not in named]
+    if named and any(w in lowered for w in _ADD_WORDS):
+        return card, [*current, *(n for n in named if n not in current)]
+    return None
+
+
+def _picked_product(text: str, messages: Sequence[BaseMessage]) -> str | None:
+    """"The best one" after a list: the name of the best fit, no details repeated."""
+    card = _latest_compare(messages)
+    if card is None or not any(w in text.casefold() for w in _PICK_WORDS):
+        return None
+    best = next((i for i in card["items"] if i["best_fit"]), None)
+    return None if best is None else str(best["product"]["name"])
+
+
 def demo_step(messages: Sequence[BaseMessage], catalog: Catalog) -> AIMessage:
-    """Deterministic routing for the Demo model (design 3). No LLM, no price text."""
+    """Deterministic routing for the Demo model (design 3). No LLM, no price text.
+
+    A deal turn is four rounds of tools: get_product; get_cached_deal; get_offers, get_deals and
+    get_shop_benefits together; compute_total_cost and save_deal together. A cache hit ends
+    after the second round. With the router and the reply that is 10 steps at most.
+    """
     last = messages[-1]
+    made = sum(len(m.tool_calls) for m in messages if isinstance(m, AIMessage))
+
+    def calls(*specs: tuple[str, dict[str, Any]]) -> AIMessage:
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {"name": name, "args": args, "id": f"demo-{made + i + 1}"}
+                for i, (name, args) in enumerate(specs)
+            ],
+        )
+
     if isinstance(last, ToolMessage):
-        return AIMessage(content=REPLY_BY_CARD.get(str(_card(last).get("type")), NONE_REPLY))
+        # One round's results: every tool message after the last assistant message.
+        batch = []
+        for m in reversed(messages):
+            if not isinstance(m, ToolMessage):
+                break
+            batch.append(_card(m))
+        types = {str(c.get("type")) for c in batch}
+        if types == {"product"}:
+            return calls(("get_cached_deal", {"product_id": batch[0]["product"]["id"]}))
+        if types == {"cache_miss"}:
+            pid = {"product_id": batch[0]["product_id"]}
+            return calls(("get_offers", pid), ("get_deals", pid), ("get_shop_benefits", pid))
+        if {"offers", "deals", "benefits"} <= types:
+            pid = {"product_id": next(c["product_id"] for c in batch if c["type"] == "offers")}
+            return calls(("compute_total_cost", pid), ("save_deal", pid))
+        card_type = next((t for t in ("deal", "question", "compare", "unknown_metric") if t in types), "none")
+        return AIMessage(content=REPLY_BY_CARD.get(card_type, NONE_REPLY))
 
     text = str(last.content)
-    call_id = f"demo-{sum(len(m.tool_calls) for m in messages if isinstance(m, AIMessage)) + 1}"
-
-    def call(name: str, args: dict[str, Any]) -> AIMessage:
-        return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}])
 
     product = catalog.find_product(text)
     if product:
-        return call("deal_search", {"product": product.name})
+        return calls(("get_product", {"query": product.name}))
+    if (picked := _picked_product(text, messages)) is not None:
+        return calls(("get_product", {"query": picked}))
+    if (changed := _changed_metrics(text, messages, catalog)) is not None:
+        last_list, names = changed
+        args = {"need": last_list["need"], "budget": last_list["budget"], "metrics": names}
+        return calls(("search_products", args))
     # A category goes before the open-question rule, so a shopper who asks for something
     # else is not sent back to the same question (review R3).
     if catalog.find_category(text):
         budget = parse_budget(text)
-        return call("discover", {"need": text, "budget": None if budget is None else str(budget)})
-    latest = next((m for m in reversed(messages) if isinstance(m, ToolMessage)), None)
-    if latest is not None:
-        card = _card(latest)
+        return calls(("search_products", {"need": text, "budget": None if budget is None else str(budget)}))
+    card = _latest_card(messages)
+    if card is not None:
         if card.get("type") == "question":
-            return call("deal_search", {"product": card["product"]["name"]})
+            pid = {"product_id": card["product"]["id"]}
+            return calls(("compute_total_cost", pid), ("save_deal", pid))
     return AIMessage(content=OTHER_REPLY)
+
+
+def demo_route(messages: Sequence[BaseMessage], catalog: Catalog) -> Goal:
+    """The Demo model's router: the same keyword rules as `demo_step`, giving a goal."""
+    text = str(messages[-1].content)
+    if catalog.find_product(text) or _picked_product(text, messages) is not None:
+        return "deal"
+    if _changed_metrics(text, messages, catalog) is not None or catalog.find_category(text):
+        return "discover"
+    latest = _latest_card(messages)
+    if latest is not None and latest.get("type") == "question":
+        return "deal"  # the shopper answered the benefits question
+    return "unclear"
 
 
 def _chunks(message: AIMessage) -> list[ChatGenerationChunk]:
@@ -127,14 +225,20 @@ class DemoChatModel(BaseChatModel):
             yield chunk
 
 
-def make_chat_model(settings: Settings, catalog: Catalog) -> tuple[BaseChatModel, ModelKind]:
-    """OpenRouter chat model when a key is set, else the Demo model."""
+def make_chat_model(
+    settings: Settings, catalog: Catalog, max_retries: int | None = None
+) -> tuple[BaseChatModel, ModelKind]:
+    """OpenRouter chat model when a key is set, else the Demo model.
+
+    `max_retries` goes to the client (None keeps its default); the model check passes 0.
+    """
     if settings.model_api_key:
         model = ChatOpenAI(
             model=settings.model_name,
             base_url=settings.model_base_url,
             api_key=SecretStr(settings.model_api_key),
             streaming=True,
+            max_retries=max_retries,
         )
         return model, "openrouter"
     return DemoChatModel(catalog=catalog), "demo"

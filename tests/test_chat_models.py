@@ -20,7 +20,7 @@ OTHER_TEXT = (
     "I am the Demo model and know only the sample catalog. Try asking for the best price of "
     "the Sony headphones, or for headphones for flights under a budget."
 )
-SONY = {"id": "sony-wh-1000xm5", "name": "Sony WH-1000XM5"}
+SONY = {"id": "sony-wh1000xm5", "name": "Sony WH-1000XM5"}
 
 
 def settings(key: str | None) -> Settings:
@@ -36,7 +36,7 @@ def step(*messages: BaseMessage) -> AIMessage:
 
 
 def test_default_config_file_loads() -> None:
-    assert load_settings(DEFAULT_CONFIG, env={}).iteration_limit == 10
+    assert load_settings(DEFAULT_CONFIG, env={}).iteration_limit == 12
 
 
 def test_no_key_gives_demo_model() -> None:
@@ -67,23 +67,25 @@ def test_rule_1_tool_message_gets_reply_by_card_type(card: dict[str, object], te
     assert not reply.tool_calls
 
 
-def test_rule_2_named_product_calls_deal_search() -> None:
+def test_rule_2_named_product_calls_get_product() -> None:
     reply = step(HumanMessage("Best price for Sony WH-1000XM5"))
     (call,) = reply.tool_calls
-    assert (call["name"], call["args"]) == ("deal_search", {"product": "Sony WH-1000XM5"})
+    assert (call["name"], call["args"]) == ("get_product", {"query": "Sony WH-1000XM5"})
     assert call["id"] == "demo-1"
 
 
-def test_rule_3_answer_after_question_card_repeats_deal_search() -> None:
+def test_rule_3_answer_after_question_card_calls_compute_total_cost() -> None:
     question = card_message({"type": "question", "product": SONY})
     reply = step(
         HumanMessage("Best price for Sony"), question, AIMessage("ok"), HumanMessage("No discounts")
     )
-    (call,) = reply.tool_calls
-    assert (call["name"], call["args"]) == ("deal_search", {"product": "Sony WH-1000XM5"})
+    first, second = reply.tool_calls  # computed and saved in one round
+    assert (first["name"], first["args"]) == ("compute_total_cost", {"product_id": "sony-wh1000xm5"})
+    assert (second["name"], second["args"]) == ("save_deal", {"product_id": "sony-wh1000xm5"})
+    assert first["id"] != second["id"]
 
 
-def test_category_after_open_question_calls_discover_not_the_question_again() -> None:
+def test_category_after_open_question_calls_search_products_not_the_question_again() -> None:
     # Review R3: an open question must not trap a shopper who asks for something else.
     question = card_message({"type": "question", "product": SONY})
     reply = step(
@@ -93,13 +95,13 @@ def test_category_after_open_question_calls_discover_not_the_question_again() ->
         HumanMessage("Headphones for flights under €300"),
     )
     (call,) = reply.tool_calls
-    assert call["name"] == "discover"
+    assert call["name"] == "search_products"
 
 
-def test_rule_4_category_calls_discover_with_budget() -> None:
+def test_rule_4_category_calls_search_products_with_budget() -> None:
     reply = step(HumanMessage("Headphones for flights under €300"))
     (call,) = reply.tool_calls
-    assert call["name"] == "discover"
+    assert call["name"] == "search_products"
     assert call["args"] == {"need": "Headphones for flights under €300", "budget": "300"}
 
 
@@ -141,4 +143,4 @@ def test_demo_model_streams_tool_call_with_demo_id() -> None:
         merged = merged + chunk  # type: ignore[assignment]
     (call,) = merged.tool_calls
     assert call["id"] == "demo-1"
-    assert call["args"] == {"product": "Sony WH-1000XM5"}
+    assert call["args"] == {"query": "Sony WH-1000XM5"}

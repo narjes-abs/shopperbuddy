@@ -95,6 +95,16 @@ class ApiClient:
         messages: list[dict[str, Any]] = self._get(f"/conversations/{conversation_id}")["messages"]
         return messages
 
+    def conversations(self, limit: int = 3) -> list[dict[str, Any]]:
+        """The newest conversations `{id, title, updated_at, last_result, about}`, newest first."""
+        items: list[dict[str, Any]] = self._get(f"/conversations?limit={limit}")["conversations"]
+        return items
+
+    def suggestions(self) -> list[dict[str, str]]:
+        """The Home chips `{id, label, text}`, built by the API from the catalog."""
+        items: list[dict[str, str]] = self._get("/suggestions")["suggestions"]
+        return items
+
     def get_profile(self) -> dict[str, Any]:
         profile: dict[str, Any] = self._get("/profile")
         return profile

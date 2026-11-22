@@ -149,3 +149,66 @@ def test_assumption_level_four_skips_the_question(tmp_path: Path) -> None:
         client.put("/profile", json={"assumption_level": 4})
         events = post(client, SONY, "fresh")
     assert [d["type"] for d in results(events)] == ["deal"]
+
+
+def deal_card_for(tmp_path: Path, text: str, held: list[str]) -> dict[str, Any]:
+    with demo_client(tmp_path) as client:
+        client.put("/profile", json={"held_benefit_ids": held, "benefits_answered": True})
+        (card,) = results(post(client, text))
+    return card
+
+
+def test_clashing_coupons_at_one_shop_use_only_the_better_one(tmp_path: Path) -> None:
+    # AudioHub has two public coupons that do not stack: BLACKWEEK 15.00 and WELCOME 10.00.
+    card = deal_card_for(tmp_path, SONY, [])
+    coupons = [b["description"] for b in card["breakdown"] if b["description"].startswith("Coupon")]
+    assert coupons == ["Coupon BLACKWEEK"]
+    assert card["best"]["total_cost"] == "268.99"  # 279.00 + 4.99 - 15.00
+    assert card["unconfirmed_stacking"] is False
+
+
+def test_the_product_page_lists_the_clashing_coupon_as_not_applied(tmp_path: Path) -> None:
+    with demo_client(tmp_path) as client:
+        benefits = client.get("/products/sony-wh1000xm5").json()["benefits"]
+    applied = {b["name"]: b["applied"] for b in benefits if b["kind"] == "deal"}
+    assert applied == {"BLACKWEEK": True, "WELCOME": False}
+
+
+PEGASUS = "Best price for Nike Pegasus 41"
+
+
+def test_unconfirmed_stacking_is_flagged_when_two_benefits_have_no_stacking_rule(
+    tmp_path: Path,
+) -> None:
+    # ShoeBox 124.95 + 5.95 shipping. Held club coupon 5.00 alone: 125.90. With the card
+    # cashback (2 % of 119.95 = 2.39, rounded down) as well, 123.51: cheaper, but unconfirmed.
+    both = deal_card_for(tmp_path, PEGASUS, ["shoebox-club", "shoebox-card"])
+    assert both["best"]["shop"] == "ShoeBox"
+    assert both["best"]["total_cost"] == "125.90"
+    assert both["unconfirmed_stacking"] is True
+
+
+def test_one_benefit_alone_is_not_flagged_and_no_benefit_costs_more(tmp_path: Path) -> None:
+    club = deal_card_for(tmp_path / "a", PEGASUS, ["shoebox-club"])
+    assert (club["best"]["total_cost"], club["unconfirmed_stacking"]) == ("125.90", False)
+    none = deal_card_for(tmp_path / "b", PEGASUS, [])
+    assert (none["best"]["total_cost"], none["unconfirmed_stacking"]) == ("130.90", False)
+
+
+def test_a_deal_turn_fits_the_shipped_iteration_limit(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from shopperbuddy.config import load_settings
+
+    shipped = load_settings(Path("config/shopperbuddy.toml"), env={}).iteration_limit
+    settings = replace(make_settings(tmp_path), iteration_limit=shipped)
+    app = create_app(settings, DemoChatModel(catalog=load_catalog()), "demo")
+    with TestClient(app) as client:
+        client.put("/profile", json={"held_benefit_ids": [], "benefits_answered": True})
+        first = post(client, SONY)
+        again = post(client, SONY, "c2")
+    assert shipped == 12
+    assert [d["type"] for d in results(first)] == ["deal"]
+    (cached,) = results(again)
+    assert cached["cached"] is True and cached["best"]["total_cost"] == "268.99"
+    assert first[-1][0] == "done" and again[-1][0] == "done"

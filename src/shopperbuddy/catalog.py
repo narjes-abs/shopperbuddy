@@ -48,6 +48,9 @@ class Catalog:
     deals: tuple[pricing.Benefit, ...]
     shop_benefits: tuple[pricing.Benefit, ...]
     stacking_rules: dict[str, pricing.StackingRule]
+    # True only for the packaged sample: reference data whose price dates are fixed, so they never
+    # count as stale. Fails closed: any other catalog gets the stale-price warning.
+    sample: bool = False
 
     def find_product(self, text: str) -> Product | None:
         """Match id, name or alias, case-insensitive, also inside a longer text."""
@@ -58,6 +61,9 @@ class Catalog:
                 if name.casefold() in needle and (best is None or len(name) > best[0]):
                     best = (len(name), product)
         return best[1] if best else None
+
+    def product(self, product_id: str) -> Product | None:
+        return next((p for p in self.products if p.id == product_id), None)
 
     def find_category(self, text: str) -> str | None:
         """First category with a keyword that is a substring of `text`."""
@@ -134,4 +140,5 @@ def load_catalog() -> Catalog:
         stacking_rules={
             k: pricing.StackingRule(frozenset(v)) for k, v in raw["stacking_rules"].items()
         },
+        sample=True,
     )

@@ -7,18 +7,22 @@ only picks offers, shapes cards and scores products.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 from fractions import Fraction
+from types import MappingProxyType
 from typing import cast
 
 from shopperbuddy import pricing
 from shopperbuddy.cards import (
     CompareCard,
     CompareItem,
+    BenefitRow,
     DealCard,
+    OfferRow,
+    ProductDetail,
     ProductRef,
     QuestionCard,
     QuestionChoice,
@@ -41,7 +45,7 @@ def product_ref(product: Product) -> ProductRef:
 def benefit_chips(breakdown: Sequence[pricing.BreakdownStep]) -> list[str]:
     """One chip per benefit step (coupon, cashback, points), by step kind, never by label text."""
     return [
-        f"{step.benefit} {MINUS}{abs(step.amount):.2f}"
+        f"{step.benefit} {MINUS}{pricing.format_money(abs(step.amount))}"
         for step in breakdown
         if step.kind in _BENEFIT_KINDS
     ]
@@ -52,6 +56,18 @@ def _applicable_shop_benefits(catalog: Catalog, offers: Sequence[CatalogOffer]) 
     return [b for b in catalog.shop_benefits if b.shop is None or b.shop in sellers]
 
 
+def _rank(
+    catalog: Catalog, offers: Sequence[CatalogOffer], profile: Profile
+) -> list[pricing.PricedOption]:
+    return pricing.rank_ways_to_buy(
+        [o.offer for o in offers],
+        catalog.deals,
+        catalog.shop_benefits,
+        profile.held_benefit_ids,
+        catalog.stacking_rules,
+    )
+
+
 def _build_deal(
     catalog: Catalog,
     product: Product,
@@ -59,14 +75,10 @@ def _build_deal(
     profile: Profile,
     today: date,
     thresholds: pricing.SavingThresholds = pricing.SavingThresholds(),
+    options: list[pricing.PricedOption] | None = None,
 ) -> DealCard:
-    options = pricing.rank_ways_to_buy(
-        [o.offer for o in offers],
-        catalog.deals,
-        catalog.shop_benefits,
-        profile.held_benefit_ids,
-        catalog.stacking_rules,
-    )
+    """The deal card; pass `options` (from `_rank`) to reuse one ranking."""
+    options = options or _rank(catalog, offers, profile)
     days = {(o.offer.shop, o.offer.product_id): o.delivery_days for o in offers}
 
     def total(option: pricing.PricedOption) -> ShopTotal:
@@ -83,9 +95,10 @@ def _build_deal(
     others = tuple(total(o) for o in rest)
     if rest:
         saving = pricing.saving_between(best.total_cost, rest[0].total_cost)
+        close = saving <= thresholds.runner_up_margin
         big = pricing.is_big_saving(saving, rest[0].total_cost, thresholds.share, thresholds.amount)
     else:
-        saving, big = Decimal("0"), False
+        saving, big, close = Decimal("0"), False, False
     return DealCard(
         product=product_ref(product),
         best=total(best),
@@ -93,7 +106,7 @@ def _build_deal(
         unconfirmed_stacking=best.unconfirmed_stacking,
         chips=(f"Cheapest of {len(options)} shops", *benefit_chips(best.breakdown)),
         shops_checked=len(options),
-        runner_up=others[0] if others else None,
+        runner_up=others[0] if close else None,
         others=others,
         currency=catalog.currency,
         saving=saving,
@@ -112,19 +125,38 @@ def deal_search(
     product = catalog.find_product(product_query)
     if product is None:
         return None
+    return total_cost_for(catalog, product, profile, today, thresholds)
+
+
+def pending_benefits_question(
+    catalog: Catalog, product: Product, profile: Profile
+) -> list[pricing.Benefit]:
+    """The shop benefits to ask about before a deal: empty when no question is due. Ask when a
+    shop that sells the product has an account benefit, the shopper has not answered and the
+    assumption level is low."""
+    if profile.benefits_answered or profile.assumption_level > _ASK_AT_OR_BELOW:
+        return []
+    return list(_applicable_shop_benefits(catalog, catalog.offers_for(product.id)))
+
+
+def total_cost_for(
+    catalog: Catalog,
+    product: Product,
+    profile: Profile,
+    today: date,
+    thresholds: pricing.SavingThresholds = pricing.SavingThresholds(),
+) -> DealCard | QuestionCard | None:
+    """The deal card (or the benefits question) for a product already found; None without offers."""
     offers = catalog.offers_for(product.id)
     if not offers:
         return None
-    if not profile.benefits_answered and profile.assumption_level <= _ASK_AT_OR_BELOW:
-        benefits = _applicable_shop_benefits(catalog, offers)
-        if benefits:
-            choices = tuple(
-                QuestionChoice(f"I have a {b.name.lower()}", (b.id,)) for b in benefits
-            )
-            return QuestionCard(
-                product=product_ref(product),
-                choices=(*choices, QuestionChoice("No discounts", ())),
-            )
+    benefits = pending_benefits_question(catalog, product, profile)
+    if benefits:
+        choices = tuple(QuestionChoice(f"I have a {b.name.lower()}", (b.id,)) for b in benefits)
+        return QuestionCard(
+            product=product_ref(product),
+            choices=(*choices, QuestionChoice("No discounts", ())),
+        )
     return _build_deal(catalog, product, offers, profile, today, thresholds)
 
 
@@ -143,12 +175,14 @@ class _Metric:
     chip_noun: str | None  # what a valued chip is about, e.g. "battery"; from the catalog
 
 
-def _choose_metrics(catalog: Catalog, category: str, need: str) -> list[_Metric]:
+def _choose_metrics(
+    catalog: Catalog, category: str, need: str, default_metrics: Mapping[str, Sequence[str]]
+) -> list[_Metric]:
     spec = catalog.categories[category]
     defs = cast("dict[str, dict[str, object]]", spec["metrics"])
     need_metrics = cast("dict[str, list[str]]", spec["need_metrics"])
     lowered = need.casefold()
-    ids = cast("list[str]", spec["default_metrics"])
+    ids = list(default_metrics.get(category) or defs)
     for word, word_ids in need_metrics.items():  # JSON order: first match wins
         if word.casefold() in lowered:
             ids = word_ids
@@ -163,6 +197,45 @@ def _choose_metrics(catalog: Catalog, category: str, need: str) -> list[_Metric]
         )
         for i in ids
     ]
+
+
+class UnknownMetric(ValueError):
+    """The shopper named a metric the category does not have (or none at all)."""
+
+    def __init__(self, available: Sequence[str]) -> None:
+        super().__init__("unknown metric")
+        self.available = tuple(available)
+
+
+def _all_metrics(catalog: Catalog, category: str) -> list[_Metric]:
+    defs = cast("dict[str, dict[str, object]]", catalog.categories[category]["metrics"])
+    return [
+        _Metric(
+            i,
+            cast("str", d["label"]),
+            cast("int", d["max"]),
+            cast("str | None", d.get("unit")),
+            cast("str | None", d.get("chip_noun")),
+        )
+        for i, d in defs.items()
+    ]
+
+
+def _pick_metrics(catalog: Catalog, category: str, names: Sequence[str]) -> list[_Metric]:
+    known = _all_metrics(catalog, category)
+    picked: list[_Metric] = []
+    for name in names:
+        wanted = name.strip().casefold().replace("_", " ")
+        found = next(
+            (m for m in known if wanted in (m.label.casefold(), m.id.replace("_", " "))), None
+        )
+        if found is None:
+            raise UnknownMetric([m.label for m in known])
+        if found not in picked:
+            picked.append(found)
+    if not picked:
+        raise UnknownMetric([m.label for m in known])
+    return picked
 
 
 def _metric_chips(product: Product, metrics: Sequence[_Metric]) -> list[str]:
@@ -196,12 +269,21 @@ def discover(
     profile: Profile,
     today: date,
     thresholds: pricing.SavingThresholds = pricing.SavingThresholds(),
+    metrics_wanted: Sequence[str] | None = None,
+    default_metrics: Mapping[str, Sequence[str]] = MappingProxyType({}),
 ) -> CompareCard | None:
-    """Compare the products of the category named in `need`, scored on the needed metrics."""
+    """Compare the products of the category named in `need`, scored on the needed metrics.
+
+    `metrics_wanted` (labels or ids) replaces the metrics chosen from the need: how a shopper
+    adds or drops a metric mid-conversation. `default_metrics` (from the config) says what to judge
+    a category by when the need names none; without it every metric of the category counts. Unknown or no names raise `UnknownMetric`.
+    """
     category = catalog.find_category(need)
     if category is None:
         return None
-    metrics = _choose_metrics(catalog, category, need)
+    metrics = _choose_metrics(catalog, category, need, default_metrics)
+    if metrics_wanted is not None:
+        metrics = _pick_metrics(catalog, category, metrics_wanted)
     deals = {
         p.id: _build_deal(catalog, p, catalog.offers_for(p.id), profile, today, thresholds)
         for p in catalog.products
@@ -237,4 +319,60 @@ def discover(
         metrics=tuple(m.label for m in metrics),
         items=tuple(items),
         currency=catalog.currency,
+    )
+
+
+def product_detail(
+    catalog: Catalog,
+    product_id: str,
+    profile: Profile,
+    today: date,
+    thresholds: pricing.SavingThresholds = pricing.SavingThresholds(),
+) -> ProductDetail | None:
+    """Everything the product page shows for today's profile; None for an unknown id.
+
+    Totals come from `pricing.rank_ways_to_buy`; the question step of `deal_search` is skipped.
+    """
+    product = next((p for p in catalog.products if p.id == product_id), None)
+    if product is None:
+        return None
+    offers = catalog.offers_for(product.id)
+    if not offers:
+        return None
+    options = _rank(catalog, offers, profile)
+    days = {o.offer.shop: o.delivery_days for o in offers}
+    rows = tuple(
+        OfferRow(
+            shop=o.offer.shop,
+            url=catalog.shop(o.offer.shop).url,
+            price=o.offer.price,
+            shipping=o.offer.shipping,
+            total_cost=o.total_cost,
+            arrives_on=today + timedelta(days=days[o.offer.shop]),
+            found_on=o.offer.found_on,
+            is_best=i == 0,
+        )
+        for i, o in enumerate(options)
+    )
+    used = {s.benefit_id for s in options[0].breakdown if s.benefit_id is not None}
+    sellers = {o.offer.shop for o in offers}
+    held = set(profile.held_benefit_ids)
+    benefits = tuple(
+        BenefitRow(
+            id=b.id,
+            name=b.name,
+            kind=kind,
+            shop=b.shop,
+            held=None if kind == "deal" else b.id in held,
+            applied=b.id in used,
+        )
+        for kind, group in (("deal", catalog.deals), ("shop_benefit", catalog.shop_benefits))
+        for b in group
+        if b.shop is None or b.shop in sellers
+    )
+    return ProductDetail(
+        product=product_ref(product),
+        deal=_build_deal(catalog, product, offers, profile, today, thresholds, options),
+        offers=rows,
+        benefits=benefits,
     )

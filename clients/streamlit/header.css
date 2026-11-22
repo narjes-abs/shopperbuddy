@@ -1,0 +1,79 @@
+/* Conversation header (UX 02). Hand-written: theme.css is generated from design/tokens.json. */
+.st-key-sb-header-row {
+  gap: var(--sb-space-sm);
+  padding-bottom: var(--sb-space-md);
+  border-bottom: 1px solid var(--sb-line);
+}
+.st-key-sb-header-row .sb-header { border-bottom: 0; padding-bottom: 0; }
+.st-key-nav-back button,
+[class*="st-key-chat-menu"] button {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--sb-radius-pill);
+  font-size: 16px;
+}
+.st-key-nav-back button > div,
+[class*="st-key-chat-menu"] button > div { justify-content: center; }
+[class*="st-key-chat-menu"] button [data-testid="stIconMaterial"],
+[class*="st-key-chat-menu"] button svg { display: none; }
+
+/* All chats page (UX 03). */
+.sb-empty {
+  margin-top: var(--sb-space-lg);
+  text-align: center;
+  color: var(--sb-muted);
+}
+.sb-header:not(:has(svg)) { padding-left: var(--sb-space-xs); }
+.st-key-home-all-chats button { min-height: 32px; padding: 0 var(--sb-space-md); border-radius: var(--sb-radius-pill); font-size: 13px; }
+.st-key-sb-continue-head { gap: var(--sb-space-sm); }
+.st-key-sb-continue-head { flex-wrap: nowrap; align-items: center; margin-top: var(--sb-space-md); }
+.st-key-sb-continue-head > * { min-width: 0; width: auto; }
+.st-key-sb-continue-head .sb-section { margin: 0 0 var(--sb-space-xs); }
+
+/* Home start screen (UX 04). */
+.st-key-home-settings button {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: var(--sb-radius-pill);
+  background-size: 32px 32px;
+  background-position: center;
+  background-repeat: no-repeat;
+  font-size: 0;
+  color: transparent;
+}
+.st-key-home-settings button * { opacity: 0; }
+.st-key-home-header { margin-bottom: calc(-1 * var(--sb-space-lg)); }
+.sb-home { padding-top: 0; }
+.sb-home .gb { margin-top: 0; }
+/* The chip row sits just above the ask bar, one line that scrolls sideways. */
+.st-key-home-chips {
+  position: fixed;
+  bottom: 124px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 736px);
+  box-sizing: border-box;
+  padding: 0 var(--sb-space-md);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: var(--sb-space-sm);
+  z-index: 101;
+}
+.st-key-home-chips::-webkit-scrollbar { display: none; }
+.st-key-home-chips > * { flex: none; width: auto; }
+.st-key-home-chips button {
+  min-height: 34px;
+  padding: 0 var(--sb-space-md);
+  border-radius: var(--sb-radius-pill);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.sb-try { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--sb-muted); }

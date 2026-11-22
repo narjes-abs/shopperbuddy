@@ -90,8 +90,8 @@
     };
   }
 
-  /* Page binding: keeps every live inline copy (svg.gb[data-gb-live]) and the newest
-     assistant avatar image in the controller's state, and says each change once
+  /* Page binding: keeps every live inline copy (svg.gb[data-gb-live]) and the avatar
+     images marked live in the controller's state, and says each change once
      in a polite live region. Installed once per page; reruns keep it. */
   var IMG_PREFIX = 'data:image/svg+xml;utf8,';
 

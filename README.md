@@ -27,7 +27,7 @@ Conversations survive a restart: they are stored in `data/threads.sqlite`, and t
 
 | Path | What |
 |---|---|
-| `src/shopperbuddy/` | The backend: `config.py` (settings), `chat_models.py` (real or Demo model), `agent.py` (LangGraph graph with tools), `tools.py` (deal_search, discover), `deals.py` and `pricing.py` (total cost, no LLM math), `catalog.py` and `sample_catalog.json`, `cards.py` (result cards), `profile.py` (shopper profile in `data/app.sqlite`), `api.py` (HTTP API, streams replies as Server-Sent Events) |
+| `src/shopperbuddy/` | The backend: `config.py` (settings), `model_check.py` (the model check), `models.py` (allow-list and checked switch), `chat_models.py` (real or Demo model), `agent.py` (LangGraph graph: a router picks Deal search, Discovery or a clarifying question, then a tool agent for that goal; `graph.get_graph().draw_mermaid()` draws it), `tools.py` (get_product, get_cached_deal, get_offers, get_price_history, get_deals, get_shop_benefits, compute_total_cost, save_deal, search_products, deal_search), `deal_cache.py` (cached deals and price history in `data/app.sqlite`; `[cache]` in the config sets the window), `deals.py` and `pricing.py` (total cost, no LLM math), `catalog.py` and `sample_catalog.json`, `suggestions.py` (the Home chips), `cards.py` (result cards), `profile.py` (shopper profile in `data/app.sqlite`), `conversations.py` (the conversation index in the same file), `api.py` (HTTP API, streams replies as Server-Sent Events) |
 | `clients/streamlit/` | The Streamlit client; it only calls the API (ADR 0001). `mascot/` is Buddy, the mascot (driven only by a `MascotState`); `mascot_feed.py` maps stream events to states |
 | `config/shopperbuddy.toml` | Developer settings: model name, system prompt, iteration limit, file paths |
 | `design/tokens.json` | Calm Mint design tokens; `uv run python scripts/build_theme.py` regenerates the Streamlit theme |
@@ -38,10 +38,40 @@ Conversations survive a restart: they are stored in `data/threads.sqlite`, and t
 | Method | Path | Returns |
 |---|---|---|
 | `POST` | `/conversations/{id}/messages` with `{"text": "..."}` | `text/event-stream`: one `status` event (`{"phase": "searching"}`) when a tool starts, a `result` event per result card (JSON, or `type: "none"` when nothing matched), then `token` events, then `done` (or `error`) |
+| `GET` | `/conversations?limit=` | the newest conversations first `{id, title, updated_at, last_result, about}`; `limit` 1 to 50 (default 20), else 422 |
 | `GET` | `/conversations/{id}` | the conversation's items `{role, text, card}` (cards come back with `text` "") |
+| `GET` | `/suggestions` | the Home chips `{suggestions: [{id, label, text}]}`, at most 4, built from the catalog and the profile: one Deal search example (the product with the largest saving), then one `Help me choose <category>` per category, largest first; `label` equals `text`; an item over 40 characters is left out |
+| `GET` | `/products/{id}` | one catalog product for today's profile: `{product, deal, offers, benefits, prompts}`; every shop with its total cost (cheapest first), each deal or discount that applies with `held` and `applied`; unknown id 404, an id that is not `[a-z0-9-]{1,64}` 422 |
 | `GET` | `/profile` | assumption level, held discounts, `available_benefits`, country and currency |
 | `PUT` | `/profile` | any of `assumption_level` (1 to 5), `held_benefit_ids`, `benefits_answered`; unknown ids give 422 |
-| `GET` | `/health` | `{"status": "ok", "model": "demo" \| "openrouter"}` |
+| `GET` | `/models` | `{active: {id, label, backend}, choices: [...], panel}`; `choices` is empty unless `[developer] panel = true` |
+| `PUT` | `/models/active` with `{"id": "..."}` | switches the model after the model check passes: 200 `{active, check}`, 409 the failed check, 404 id not on the list, 403 panel off |
+| `GET` | `/health` | `{"status": "ok", "model": "demo" \| "openrouter", "model_id": "..."}` |
+
+## Switch the model
+
+List the allowed models under `[[model.choices]]` in `config/shopperbuddy.toml` (`id`, `label`, `backend` of `demo` or `openrouter`) and set `panel = true` under `[developer]`. Then `curl -X PUT localhost:8000/models/active -H 'content-type: application/json' -d '{"id": "demo"}'` switches without a restart. The switch lasts until the API restarts; the config file sets the default.
+
+## Check the model
+
+```bash
+uv run python -m shopperbuddy.model_check
+```
+
+Run it before you rely on a model and before the live-model suite. It makes two small model calls (a text reply, then a tool call) and prints one line per probe, then `PASS` or `FAIL: <reason>`. Exit code 0 means pass. It needs `OPENROUTER_API_KEY` and never prints it. Each probe may take `[model] check_timeout_s` seconds (default 15). Reasons:
+
+| Reason | Meaning |
+|---|---|
+| `ok` | Both probes passed |
+| `no_key` | No `OPENROUTER_API_KEY`; nothing was called |
+| `unauthorized` | The key was refused (401) |
+| `no_credit` | The account has no credit (402) |
+| `unknown_model` | The model name is not known (404) |
+| `rate_limited` | Too many requests (429) |
+| `timeout` | A probe took longer than `check_timeout_s` |
+| `no_text` | The model answered with an empty reply |
+| `no_tool_call` | The model did not call the `ping` tool, so it could not search |
+| `error` | Any other failure; the message is not shown because it may echo the key |
 
 ## Verify
 

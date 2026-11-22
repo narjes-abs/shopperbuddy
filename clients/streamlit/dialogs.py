@@ -82,7 +82,9 @@ def save_profile(client: ApiClient, **fields: Any) -> bool:
     return True
 
 
-def render_settings(client: ApiClient) -> None:
+def render_settings(client: ApiClient, model_kind: str = "") -> None:
+    if model_kind == "demo":
+        st.caption("Demo: scripted answers on sample data")
     profile = client.get_profile()
     benefits = {b["id"]: b for b in profile["available_benefits"]}
     held = [i for i in profile["held_benefit_ids"] if i in benefits]
@@ -118,5 +120,5 @@ def render_settings(client: ApiClient) -> None:
 
 
 @st.dialog("Settings")
-def settings_dialog(client: ApiClient) -> None:
-    render_settings(client)
+def settings_dialog(client: ApiClient, model_kind: str = "") -> None:
+    render_settings(client, model_kind)

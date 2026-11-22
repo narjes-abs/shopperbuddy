@@ -16,7 +16,7 @@ from shopperbuddy.agent import build_graph
 from shopperbuddy.catalog import load_catalog
 from shopperbuddy.chat_models import DemoChatModel
 from shopperbuddy.profile import Profile, ProfileStore
-from shopperbuddy.tools import make_tools
+from shopperbuddy.tools import STEP_TYPES, make_tools
 
 
 def run(tmp_path: Path, profile: Profile, *texts: str) -> list[BaseMessage]:
@@ -25,7 +25,7 @@ def run(tmp_path: Path, profile: Profile, *texts: str) -> list[BaseMessage]:
     store.save(profile)
     tools = make_tools(catalog, store, lambda: date(2026, 11, 21))
     graph = build_graph(DemoChatModel(catalog=catalog), InMemorySaver(), "Test prompt.", tools)
-    config: RunnableConfig = {"configurable": {"thread_id": "t"}, "recursion_limit": 10}
+    config: RunnableConfig = {"configurable": {"thread_id": "t"}, "recursion_limit": 12}
 
     async def go() -> list[BaseMessage]:
         state: dict[str, Any] = {}
@@ -38,7 +38,8 @@ def run(tmp_path: Path, profile: Profile, *texts: str) -> list[BaseMessage]:
 
 
 def cards(messages: list[BaseMessage]) -> list[dict[str, Any]]:
-    return [json.loads(str(m.content)) for m in messages if isinstance(m, ToolMessage)]
+    parsed = [json.loads(str(m.content)) for m in messages if isinstance(m, ToolMessage)]
+    return [c for c in parsed if c["type"] not in STEP_TYPES]  # steps, not cards
 
 
 def test_fresh_profile_gets_question_card_then_one_thing_first(tmp_path: Path) -> None:

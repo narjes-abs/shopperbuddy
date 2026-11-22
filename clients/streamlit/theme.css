@@ -164,6 +164,28 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   border-radius: var(--sb-radius-pill);
 }
 
+/* Home: rows for recent conversations (title, last result, time) */
+.sb-section {
+  margin-top: var(--sb-space-lg);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sb-muted);
+}
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button { display: block; text-align: left; }
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button > div,
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button > div > span { width: 100%; justify-content: flex-start; }
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button [data-testid="stMarkdownContainer"] { width: 100%; text-align: left; }
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button p:first-child { white-space: nowrap; }
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button p + p { margin-top: var(--sb-space-xs); font-size: 12px; }
+
 /* cards */
 .sb-card {
   background: var(--sb-surface);

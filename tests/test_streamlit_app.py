@@ -31,9 +31,9 @@ def test_home_state_asks_what_you_are_shopping_for(
 ) -> None:
     at = run_app(api_url, monkeypatch)
     assert not at.exception
-    assert "What are you shopping for?" in page_text(at)
-    assert [b.label for b in at.button] == ["Best price for a product", "Help me choose"]
-    assert "Demo model" in page_text(at)
+    assert "What are you shopping for today?" in page_text(at)
+    assert chip_labels(at) == CHIPS
+    assert ".env" not in page_text(at)
 
 
 def test_chat_input_shows_message_and_streamed_reply(
@@ -44,43 +44,71 @@ def test_chat_input_shows_message_and_streamed_reply(
     assert not at.exception
     text = page_text(at)
     assert "hello" in text
-    assert "Demo model" in text
-    assert "What are you shopping for?" not in text
+    assert ".env" not in text
+    assert "What are you shopping for today?" not in text
 
 
-def test_starter_button_sends_its_example_like_chat_input(
+def test_chip_sends_exactly_its_text_like_chat_input(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = run_app(api_url, monkeypatch)
-    at.button[0].click().run()
+    at = next(b for b in at.button if b.key == "chip-deal-sennheiser-momentum-4").click().run()  # gitleaks:allow (button key, not a secret)
     assert not at.exception
     assert len(at.chat_message) == 2
-    assert "Best price for Sony WH-1000XM5, delivered by Friday" in page_text(at)
+    assert CHIPS[0] in page_text(at)
+    assert at.query_params["view"] == "chat"
+
+
+def test_help_me_choose_headphones_chip_opens_a_conversation_with_four_tiles(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at = run_app(api_url, monkeypatch)
+    at = next(b for b in at.button if b.label == "Help me choose headphones").click().run()
+    assert "Help me choose headphones" in page_text(at)
+    assert page_text(at).count('class="sb-tile') == 4
+    assert at.query_params["view"] == "chat"
 
 
 def button_labels(at: AppTest) -> list[str]:
     return [str(b.label) for b in at.button]
 
 
+SONY = "Best price for Sony WH-1000XM5"
+CHIPS = [
+    "Best price for Sennheiser Momentum 4",
+    "Help me choose headphones",
+    "Help me choose laptops",
+    "Help me choose running shoes",
+]
+
+
+def ask_sony(at: AppTest) -> AppTest:
+    """Type the Deal search example into the ask bar (the old starter button's job)."""
+    return at.chat_input[0].set_value(SONY).run()
+
+
+def chip_labels(at: AppTest) -> list[str]:
+    return [str(b.label) for b in at.button if str(b.key).startswith("chip-")]
+
+
 def click(at: AppTest, label: str) -> AppTest:
     return next(b for b in at.button if b.label == label).click().run()
 
 
-def test_starter_shows_question_choices_and_header_badge(
+def test_question_shows_choices_and_no_header_badge(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    at = run_app(api_url, monkeypatch)
-    at = click(at, "Best price for a product")
+    at = ask_sony(run_app(api_url, monkeypatch))
     assert not at.exception
     assert "I have a student discount" in button_labels(at)
     assert "No discounts" in button_labels(at)
-    assert "Sample data" in page_text(at)
+    assert "Sample data" not in page_text(at)
 
 
 def test_no_discounts_choice_shows_deal_card(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    at = click(run_app(api_url, monkeypatch), "Best price for a product")
+    at = ask_sony(run_app(api_url, monkeypatch))
     at = click(at, "No discounts")
     assert not at.exception
     text = page_text(at)
@@ -100,7 +128,7 @@ def test_help_me_choose_shows_four_tiles_and_best_fit(
 
 
 def test_reload_renders_cards_from_history(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    at = click(run_app(api_url, monkeypatch), "Best price for a product")
+    at = ask_sony(run_app(api_url, monkeypatch))
     at = click(at, "No discounts")
     reloaded = run_app(api_url, monkeypatch, at.query_params["c"])
     assert not reloaded.exception
@@ -110,12 +138,12 @@ def test_reload_renders_cards_from_history(api_url: str, monkeypatch: pytest.Mon
 def test_answered_question_has_no_buttons_after_reload(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    at = click(run_app(api_url, monkeypatch), "Best price for a product")
+    at = ask_sony(run_app(api_url, monkeypatch))
     at = click(at, "No discounts")
     reloaded = run_app(api_url, monkeypatch, at.query_params["c"])
     assert "Do you have one of these discounts?" in page_text(reloaded)
-    # No choice buttons; what remains is the header gear and the deal card's details button.
-    assert button_labels(reloaded) == ["⚙", "How is this calculated? ›"]
+    # No choice buttons; what remains is the header (back, menu) and the deal card's details button.
+    assert button_labels(reloaded) == ["←", "New chat", "All chats", "Settings", "How is this calculated? ›"]
 
 
 def test_reload_with_same_conversation_id_keeps_history(
@@ -126,7 +154,7 @@ def test_reload_with_same_conversation_id_keeps_history(
     conversation = at.query_params["c"]
     reloaded = run_app(api_url, monkeypatch, conversation)
     assert "hello again" in page_text(reloaded)
-    assert "What are you shopping for?" not in page_text(reloaded)
+    assert "What are you shopping for today?" not in page_text(reloaded)
 
 
 def test_chat_input_stops_at_the_api_text_limit(
@@ -141,8 +169,8 @@ def test_invalid_conversation_id_starts_a_fresh_conversation(
 ) -> None:
     at = run_app(api_url, monkeypatch, "a.b")
     assert not at.error
-    assert "What are you shopping for?" in page_text(at)
-    assert at.query_params["c"] != "a.b"
+    assert "What are you shopping for today?" in page_text(at)
+    assert "c" not in at.query_params
 
 
 def test_home_centre_shows_buddy_greeting(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -154,7 +182,7 @@ def test_home_centre_shows_buddy_greeting(api_url: str, monkeypatch: pytest.Monk
 def test_assistant_avatars_are_buddy_images_and_header_shows_him(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    at = click(run_app(api_url, monkeypatch), "Best price for a product")
+    at = ask_sony(run_app(api_url, monkeypatch))
     at = click(at, "No discounts")
     reloaded = run_app(api_url, monkeypatch, at.query_params["c"])
     assistants = [m for m in reloaded.chat_message if m.name == "assistant"]
@@ -183,7 +211,7 @@ def test_after_reload_only_the_newest_reply_avatar_follows_the_live_state(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Review S1: spec section 5, "the newest message uses the live state".
-    at = click(run_app(api_url, monkeypatch), "Best price for a product")
+    at = ask_sony(run_app(api_url, monkeypatch))
     at = click(at, "No discounts")
     reloaded = run_app(api_url, monkeypatch, at.query_params["c"])
     avatars = [unquote(m.avatar) for m in reloaded.chat_message if m.name == "assistant"]
@@ -218,8 +246,15 @@ def test_choosing_a_discount_with_the_api_down_shows_the_friendly_error(
     def api_down(self: object, **fields: object) -> dict[str, object]:
         raise httpx.ConnectError("API is down")
 
-    at = click(run_app(api_url, monkeypatch), "Best price for a product")
+    at = ask_sony(run_app(api_url, monkeypatch))
     monkeypatch.setattr("api_client.ApiClient.put_profile", api_down)
     at = click(at, "No discounts")
     assert not at.exception
     assert any("scripts/dev.sh" in e.value for e in at.error)
+
+
+def test_streamed_reply_avatar_is_marked_live(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # MVP 20 N4: the avatar the browser script repaints while a reply streams carries data-gb-live.
+    at = ask_sony(run_app(api_url, monkeypatch))
+    avatars = [unquote(m.avatar) for m in at.chat_message if m.name == "assistant"]
+    assert avatars and "data-gb-live" in avatars[-1]

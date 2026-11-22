@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, Path, Request
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, HTTPException, Path, Query, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -19,11 +19,20 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from shopperbuddy.agent import build_graph
-from shopperbuddy.catalog import load_catalog
+from shopperbuddy.catalog import Catalog, load_catalog
 from shopperbuddy.chat_models import ModelKind, make_chat_model
 from shopperbuddy.config import Settings, load_settings
+from shopperbuddy.conversations import (
+    ConversationIndex,
+    first_shopper_text,
+    last_result_of,
+)
+from shopperbuddy.deal_cache import DealCache
+from shopperbuddy.deals import product_detail
+from shopperbuddy.models import ModelFactory, ModelRegistry, UnknownModel, default_factory
 from shopperbuddy.pricing import SavingThresholds
 from shopperbuddy.profile import MAX_LEVEL, MIN_LEVEL, Profile, ProfileStore
+from shopperbuddy.suggestions import build_suggestions
 from shopperbuddy.tools import make_tools
 
 logger = logging.getLogger(__name__)
@@ -31,6 +40,7 @@ logger = logging.getLogger(__name__)
 ERROR_MESSAGE = "The assistant could not answer. Please try again."
 
 ConversationId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+ProductId = Annotated[str, Path(pattern=r"^[a-z0-9-]{1,64}$")]
 
 
 class MessageIn(BaseModel):
@@ -58,10 +68,6 @@ class ProfileOut(BaseModel):
     currency: str
 
 
-def known_benefit_ids() -> frozenset[str]:
-    return frozenset(b.id for b in load_catalog().shop_benefits)
-
-
 class ProfileIn(BaseModel):
     """Any subset of the settings; unknown fields and unknown benefit ids are rejected (422)."""
 
@@ -72,13 +78,12 @@ class ProfileIn(BaseModel):
 
     @field_validator("held_benefit_ids")
     @classmethod
-    def known_ids(cls, ids: list[str] | None) -> list[str] | None:
-        unknown = sorted(set(ids or []) - known_benefit_ids())
-        if unknown:
-            raise ValueError(f"unknown benefit ids: {unknown}")
+    def no_duplicates(cls, ids: list[str] | None) -> list[str] | None:
         return None if ids is None else list(dict.fromkeys(ids))
 
 
+# The graph nodes whose model output is the shopper-facing reply (see `agent.build_graph`).
+ASSISTANT_NODES = {"assistant", "clarify"}
 CARD_TYPES = {"deal", "question", "compare"}
 # Streamed as `result` events; `none` is never a history card.
 STREAM_TYPES = CARD_TYPES | {"none"}
@@ -102,9 +107,39 @@ class HistoryOut(BaseModel):
     messages: list[HistoryItem]
 
 
+class ConversationOut(BaseModel):
+    id: str
+    title: str
+    updated_at: str
+    last_result: dict[str, str] | None
+    about: dict[str, Any] | None
+
+
+class ConversationsOut(BaseModel):
+    conversations: list[ConversationOut]
+
+
 class HealthOut(BaseModel):
     status: Literal["ok"]
     model: ModelKind
+    model_id: str
+
+
+class ModelOut(BaseModel):
+    id: str
+    label: str
+    backend: str
+
+
+class ModelsOut(BaseModel):
+    active: ModelOut
+    choices: list[ModelOut]
+    panel: bool
+
+
+class SwitchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
 
 
 def sse(event: str, data: dict[str, Any]) -> str:
@@ -115,15 +150,28 @@ def create_app(
     settings: Settings | None = None,
     model: BaseChatModel | None = None,
     model_kind: ModelKind | None = None,
+    now_fn: Callable[[], datetime] = lambda: datetime.now(UTC),
+    model_factory: ModelFactory | None = None,
+    today_fn: Callable[[], date] = date.today,
+    catalog: Catalog | None = None,
 ) -> FastAPI:
-    """Build the app. With no model given, `make_chat_model(settings)` picks one."""
+    """Build the app. With no model given, `make_chat_model(settings)` picks one.
+
+    `now_fn` is the clock for the conversation index (injected like `today_fn` in the tools).
+    """
+    # aiosqlite logs each statement with its values at DEBUG, which would hold the shopper's words.
+    logging.getLogger("aiosqlite").setLevel(logging.WARNING)
     settings = settings or load_settings()
-    catalog = load_catalog()
+    catalog = catalog or load_catalog()
     if model is None:
         model, model_kind = make_chat_model(settings, catalog)
     kind: ModelKind = model_kind or "demo"
     chat_model = model
+    registry = ModelRegistry(
+        settings, model, kind, model_factory or default_factory(settings, catalog)
+    )
     profile_store = ProfileStore(settings.app_path)
+    index = ConversationIndex(settings.app_path)
 
     def profile_out(profile: Profile) -> ProfileOut:
         return ProfileOut(
@@ -137,13 +185,53 @@ def create_app(
             currency=catalog.currency,
         )
 
+    async def fill_index_from_threads(saver: AsyncSqliteSaver) -> None:
+        """Give a row to each conversation in the threads file that the index lacks."""
+        known = index.ids()
+        newest: dict[str, Any] = {}
+        # shortcut: lists every checkpoint once at start; fine for a local file, page it if it grows.
+        async for found in saver.alist(None):  # newest checkpoint of a thread comes first
+            thread_id = str(found.config["configurable"]["thread_id"])
+            if thread_id not in known and thread_id not in newest:
+                newest[thread_id] = found
+        rows = []
+        for thread_id, found in newest.items():
+            messages = found.checkpoint["channel_values"].get("messages", [])
+            text = first_shopper_text(messages)
+            if text is None:
+                continue
+            cards = [c for m in messages if (c := card_of(m, {"deal", "compare"})) is not None]
+            results = [r for c in cards if (r := last_result_of(c)) is not None]
+            rows.append(
+                (
+                    thread_id,
+                    text,
+                    datetime.fromisoformat(found.checkpoint["ts"]),
+                    results[-1] if results else None,
+                )
+            )
+        index.fill_missing(rows)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.threads_path.parent.mkdir(parents=True, exist_ok=True)
-        thresholds = SavingThresholds(settings.big_saving_share, settings.big_saving_amount)
-        tools = make_tools(catalog, profile_store, date.today, thresholds)
+        thresholds = SavingThresholds(
+            settings.big_saving_share, settings.big_saving_amount, settings.runner_up_margin
+        )
+        tools = make_tools(
+            catalog,
+            profile_store,
+            today_fn,
+            thresholds,
+            DealCache(settings.app_path),
+            now_fn,
+            settings.deal_fresh_hours,
+            settings.price_stale_days,
+            settings.default_metrics,
+        )
         async with AsyncSqliteSaver.from_conn_string(str(settings.threads_path)) as saver:
-            app.state.graph = build_graph(chat_model, saver, settings.system_prompt, tools)
+            app.state.graph = build_graph(chat_model, saver, settings.system_prompt, tools, route=True)
+            await fill_index_from_threads(saver)
             yield
 
     app = FastAPI(lifespan=lifespan)
@@ -153,13 +241,18 @@ def create_app(
         conversation_id: ConversationId, body: MessageIn, request: Request
     ) -> StreamingResponse:
         graph = request.app.state.graph
+        turn_model, turn_kind = registry.current()  # read once: a turn never mixes models
         config: RunnableConfig = {
-            "configurable": {"thread_id": conversation_id},
+            "configurable": {"thread_id": conversation_id, "model": turn_model},
             "recursion_limit": settings.iteration_limit,
         }
 
+        # shortcut: small blocking SQLite writes in async handlers; use to_thread if they grow.
+        index.touch(conversation_id, body.text, now_fn())
+
         async def events() -> AsyncIterator[str]:
             searching_sent = False
+            last_result: dict[str, str] | None = None
             try:
                 async for chunk, meta in graph.astream(
                     {"messages": [HumanMessage(body.text)]}, config, stream_mode="messages"
@@ -167,8 +260,9 @@ def create_app(
                     if meta.get("langgraph_node") == "tools":
                         if (card := card_of(chunk, STREAM_TYPES)) is not None:
                             yield sse("result", card)
+                            last_result = last_result_of(card) or last_result
                     elif (
-                        meta.get("langgraph_node") == "assistant"
+                        meta.get("langgraph_node") in ASSISTANT_NODES
                         and isinstance(chunk, AIMessageChunk)
                         and isinstance(chunk.content, str)
                         and chunk.content
@@ -176,7 +270,7 @@ def create_app(
                         yield sse("token", {"text": chunk.content})
                     if (
                         not searching_sent
-                        and meta.get("langgraph_node") == "assistant"
+                        and meta.get("langgraph_node") in ASSISTANT_NODES
                         and isinstance(chunk, AIMessage)  # AIMessageChunk is a subclass
                         and (getattr(chunk, "tool_call_chunks", None) or chunk.tool_calls)
                     ):
@@ -186,9 +280,19 @@ def create_app(
                 logger.exception("assistant failed in conversation %s", conversation_id)
                 yield sse("error", {"message": ERROR_MESSAGE})
                 return
-            yield sse("done", {"conversation_id": conversation_id, "model": kind})
+            if last_result is not None:
+                index.set_last_result(conversation_id, last_result)
+            yield sse("done", {"conversation_id": conversation_id, "model": turn_kind})
 
         return StreamingResponse(events(), media_type="text/event-stream")
+
+    @app.get("/conversations")
+    def list_conversations(
+        limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    ) -> ConversationsOut:
+        return ConversationsOut(
+            conversations=[ConversationOut(**row) for row in index.recent(limit)]
+        )
 
     @app.get("/conversations/{conversation_id}")
     async def history(conversation_id: ConversationId, request: Request) -> HistoryOut:
@@ -212,6 +316,9 @@ def create_app(
     @app.put("/profile")
     def put_profile(body: ProfileIn) -> ProfileOut:
         current = profile_store.load()
+        unknown = sorted(set(body.held_benefit_ids or []) - {b.id for b in catalog.shop_benefits})
+        if unknown:  # checked against this app's catalog (422, like the other bad values)
+            raise HTTPException(status_code=422, detail=f"unknown benefit ids: {unknown}")
         changes = body.model_dump(exclude_none=True)
         if "held_benefit_ids" in changes:
             changes["held_benefit_ids"] = tuple(changes["held_benefit_ids"])
@@ -219,8 +326,47 @@ def create_app(
         profile_store.save(updated)
         return profile_out(updated)
 
+    @app.get("/suggestions")
+    def get_suggestions() -> dict[str, list[dict[str, str]]]:
+        items = build_suggestions(catalog, profile_store.load())
+        return {"suggestions": [{"id": s.id, "label": s.label, "text": s.text} for s in items]}
+
+    @app.get("/products/{product_id}")
+    def get_product(product_id: ProductId) -> dict[str, Any]:
+        thresholds = SavingThresholds(
+            settings.big_saving_share, settings.big_saving_amount, settings.runner_up_margin
+        )
+        detail = product_detail(catalog, product_id, profile_store.load(), today_fn(), thresholds)
+        if detail is None:
+            raise HTTPException(status_code=404, detail="Not in the catalog.")
+        return detail.to_json()
+
     @app.get("/health")
     async def health() -> HealthOut:
-        return HealthOut(status="ok", model=kind)
+        return HealthOut(status="ok", model=registry.active().backend, model_id=registry.active().id)
+
+    def model_out(active: Any) -> ModelOut:
+        return ModelOut(id=active.id, label=active.label, backend=active.backend)
+
+    @app.get("/models")
+    def get_models() -> ModelsOut:
+        panel = settings.developer_panel
+        return ModelsOut(
+            active=model_out(registry.active()),
+            choices=[model_out(c) for c in registry.choices()] if panel else [],
+            panel=panel,
+        )
+
+    @app.put("/models/active", response_model=None)
+    async def put_active_model(body: SwitchIn) -> Any:
+        if not settings.developer_panel:
+            raise HTTPException(status_code=403, detail="The developer panel is off.")
+        try:
+            result = await registry.switch(body.id)
+        except UnknownModel:
+            raise HTTPException(status_code=404, detail="Unknown model id.") from None
+        if not result.ok:
+            return JSONResponse(result.to_json(), status_code=409)
+        return {"active": model_out(registry.active()).model_dump(), "check": result.to_json()}
 
     return app

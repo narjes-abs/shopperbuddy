@@ -7,11 +7,11 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from shopperbuddy import pricing
 from shopperbuddy.pricing import BreakdownStep
 
 
-def _money(amount: Decimal) -> str:
-    return f"{amount:.2f}"
+_money = pricing.format_money  # the one money formatter lives in the pricing module
 
 
 @dataclass(frozen=True)
@@ -78,7 +78,7 @@ class DealCard:
             "runner_up": self.runner_up.to_json() if self.runner_up else None,
             "others": [o.to_json() for o in self.others],
             "currency": self.currency,
-            "saving": _money(self.saving),
+            "saving": _money(pricing.display_saving(self.saving)),
             "big_saving": self.big_saving,
             "sample": True,
         }
@@ -148,4 +148,66 @@ class CompareCard:
             "items": [i.to_json() for i in self.items],
             "currency": self.currency,
             "sample": True,
+        }
+
+
+@dataclass(frozen=True)
+class OfferRow:
+    shop: str
+    url: str
+    price: Decimal
+    shipping: Decimal
+    total_cost: Decimal
+    arrives_on: date
+    found_on: date
+    is_best: bool
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "shop": self.shop,
+            "url": self.url,
+            "price": _money(self.price),
+            "shipping": _money(self.shipping),
+            "total_cost": _money(self.total_cost),
+            "arrives_on": self.arrives_on.isoformat(),
+            "found_on": self.found_on.isoformat(),
+            "is_best": self.is_best,
+        }
+
+
+@dataclass(frozen=True)
+class BenefitRow:
+    id: str
+    name: str
+    kind: str  # "deal" or "shop_benefit"
+    shop: str | None
+    held: bool | None  # None for a deal: it is open to anyone
+    applied: bool  # the best total uses it
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "kind": self.kind,
+            "shop": self.shop,
+            "held": self.held,
+            "applied": self.applied,
+        }
+
+
+@dataclass(frozen=True)
+class ProductDetail:
+    product: ProductRef
+    deal: DealCard
+    offers: tuple[OfferRow, ...]
+    benefits: tuple[BenefitRow, ...]
+    prompts: tuple[dict[str, str], ...] = ()  # suggested questions; filled by UX 11
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "product": self.product.to_json(),
+            "deal": self.deal.to_json(),
+            "offers": [o.to_json() for o in self.offers],
+            "benefits": [b.to_json() for b in self.benefits],
+            "prompts": list(self.prompts),
         }

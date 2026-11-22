@@ -38,12 +38,14 @@ class ScriptedChatModel(BaseChatModel):
 
     script: list[str | AIMessage]
     cursor: int = 0
+    bind_kwargs: list[dict[str, Any]] = []  # what each bind_tools call was given, for tests
 
     @property
     def _llm_type(self) -> str:
         return "scripted"
 
     def bind_tools(self, tools: Any, **kwargs: Any) -> ScriptedChatModel:
+        self.bind_kwargs.append(kwargs)
         return self
 
     def _next(self) -> AIMessage:
@@ -93,7 +95,7 @@ def api_url(tmp_path: Path) -> Iterator[str]:
         model_name="test-model",
         model_base_url="http://localhost:0",
         system_prompt="You are a test assistant.",
-        iteration_limit=5,
+        iteration_limit=14,
         threads_path=tmp_path / "data" / "threads.sqlite",
         app_path=tmp_path / "data" / "app.sqlite",
         model_api_key=None,

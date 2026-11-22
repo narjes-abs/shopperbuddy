@@ -28,7 +28,7 @@ Use these in `st.markdown(..., unsafe_allow_html=True)`:
 - `.sb-home`: centred home block (Buddy, title, subtitle).
 - `.sb-header`: header row (small Buddy plus app name).
 - Buddy, the mascot, is not a class to use: call `mascot.render(MascotState.<state>, size)` from `clients/streamlit/mascot/`. Its colours are the `mascot` group in `tokens.json` (`--sb-mascot-*`, the same in light and dark).
-- `.sb-badge`: pill label, e.g. "Demo model"; `.sb-badge--warn` for caution colour.
+- `.sb-badge`: pill label, e.g. "Demo" next to the app name in the header; `.sb-badge--warn` (caution colour) is kept for later, nothing uses it yet.
 - `.sb-card` with `.sb-card__label`, `.sb-total` (big amount), `.sb-meta`, `.sb-next`: the deal card.
 - `.sb-chip`, `.sb-chip--warn`: small pills; `.sb-breakdown`: details table (last row is the total).
 - `.sb-tile` (`.sb-tile--best`), `.sb-thumb` with `.sb-thumb--1..4` (tint), `.sb-best` badge: compare grid tile. Text sits on the surface; only the thumbnail uses a tint.

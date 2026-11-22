@@ -9,7 +9,6 @@
         "battery_h": {"label": "battery life", "max": 60, "unit": "h", "chip_noun": "battery"},
         "comfort": {"label": "comfort", "max": 5}
       },
-      "default_metrics": ["noise_cancel", "comfort", "battery_h"],
       "need_metrics": {
         "flight": ["noise_cancel", "battery_h"],
         "travel": ["noise_cancel", "battery_h"]
@@ -22,7 +21,6 @@
         "responsiveness": {"label": "responsiveness", "max": 5},
         "durability": {"label": "durability", "max": 5}
       },
-      "default_metrics": ["cushioning", "responsiveness", "durability"],
       "need_metrics": {
         "marathon": ["cushioning", "durability"],
         "racing": ["responsiveness"]
@@ -35,7 +33,6 @@
         "battery_h": {"label": "battery life", "max": 20, "unit": "h", "chip_noun": "battery"},
         "portability": {"label": "portability", "max": 5}
       },
-      "default_metrics": ["performance", "battery_h", "portability"],
       "need_metrics": {
         "travel": ["battery_h", "portability"],
         "work": ["performance", "battery_h"]
@@ -89,13 +86,17 @@
     {"product_id": "lenovo-yoga-slim-7", "shop": "TechMarkt", "price": "929.00", "shipping": "0.00", "delivery_days": 1, "found_on": "2026-11-21"}
   ],
   "deals": [
-    {"id": "audiohub-blackweek", "name": "BLACKWEEK", "kind": "coupon", "shop": "AudioHub", "amount": "15.00"}
+    {"id": "audiohub-blackweek", "name": "BLACKWEEK", "kind": "coupon", "shop": "AudioHub", "amount": "15.00"},
+    {"id": "audiohub-welcome", "name": "WELCOME", "kind": "coupon", "shop": "AudioHub", "amount": "10.00"}
   ],
   "shop_benefits": [
-    {"id": "soundshop-student", "name": "Student discount", "kind": "coupon", "shop": "SoundShop", "amount": "40.00"}
+    {"id": "soundshop-student", "name": "Student discount", "kind": "coupon", "shop": "SoundShop", "amount": "40.00"},
+    {"id": "shoebox-club", "name": "Club coupon", "kind": "coupon", "shop": "ShoeBox", "amount": "5.00"},
+    {"id": "shoebox-card", "name": "Cashback card", "kind": "cashback", "shop": "ShoeBox", "rate": "0.02"}
   ],
   "stacking_rules": {
     "audiohub-blackweek": [],
+    "audiohub-welcome": [],
     "soundshop-student": []
   }
 }
