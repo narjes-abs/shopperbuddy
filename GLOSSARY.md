@@ -119,3 +119,63 @@ _Avoid_: Product list, gallery
 **Quick question**:
 A result card that asks the shopper one thing (for example which discounts they hold) before a total cost can be right; its choices are buttons.
 _Avoid_: Prompt, form
+
+**Home**:
+The start screen, with the greeting, recent conversations, trend cards, suggestion chips and the ask bar.
+_Avoid_: Dashboard, landing page
+
+**Ask bar**:
+The message input pinned at the bottom of Home, a conversation, a product page and a trend page.
+_Avoid_: Search box, prompt
+
+**Suggestion chip**:
+A ready-made message built at run time; a tap sends exactly its text.
+_Avoid_: Starter, quick reply
+
+**Product card**:
+The shared drawing of one product or offer with one amount.
+_Avoid_: Tile (in product text), listing
+
+**Product page**:
+The deep view of one catalog product.
+_Avoid_: Details dialog, detail screen
+
+**Trend card**:
+A card on Home for one product or outside offer the app judged worth a household's look today, picked at run time.
+_Avoid_: Promo, banner, advert
+
+**Trend set**:
+The cards one refresh produced, with their build time.
+
+**Trend source**:
+Where trend candidates come from: the sample catalog, or a feed or page named in the config file.
+
+**Outside offer**:
+An offer read from a trend source for a product that is not in the catalog.
+
+**Assumption mode**:
+The steps of the assumption level a shopper picks from ("Balanced", "Just pick").
+
+**Display name**:
+What the shopper asked to be called.
+_Avoid_: Username, account name
+
+**Onboarding**:
+The slides shown once before Home.
+
+**Model backend**:
+Where the language model runs: the Demo model, OpenRouter, later the Claude CLI.
+
+**Model check**:
+The two probes that show a model can be used.
+
+**Saving**:
+The runner-up total cost minus the best total cost on a deal card, computed in the pricing module.
+_Avoid_: Discount (that is a shop benefit)
+
+**Big saving**:
+A saving of at least 15 % of the runner-up total or at least 50; both thresholds are settings.
+
+**Mascot state**:
+One value of the `MascotState` enum that screens pass to the mascot module to say what Buddy does; screens never touch the drawing.
+_Avoid_: Mood, animation name

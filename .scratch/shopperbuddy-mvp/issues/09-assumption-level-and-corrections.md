@@ -11,4 +11,6 @@
 - [ ] Answering the question saves at the chosen scope
 - [ ] Higher level means fewer questions
 - [ ] Correction can move a memory between scopes
+- [ ] Third assumption step: UX 05 ships two steps; this ticket adds the third and the ask bar control offers it
+- [ ] The card or the saved memory says what was assumed
 - [ ] API-seam tests cover ask, silent save, answer and correction

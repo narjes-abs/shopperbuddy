@@ -149,7 +149,7 @@ Decided in the `/grill-with-docs` session. Every row comes from `135.md` (requir
 
 | Goal | Decision |
 |---|---|
-| 2 medium tasks | Long-term memory; security guard with developer settings (model, prompts, tool toggles, iteration limit) in a config file plus `.env`, with no in-app developer screen |
+| 2 medium tasks | Long-term memory; security guard with developer settings (model, prompts, tool toggles, iteration limit) in a config file plus `.env`, with a developer panel that is off by default |
 | 1 hard task | LangSmith observability |
 
 ### Memory and data design
@@ -168,10 +168,11 @@ Availability and prices, then deals, then shop benefits matched to what the shop
 
 ### Out of scope for now
 
-Purchasing or checkout, live scraping (later: public pages only, no logins), multiple shoppers or login, multiple currencies (one currency, country inferred from locale or IP), the mobile or Tauri front end.
+Purchasing or checkout, multiple shoppers or login, multiple currencies (one currency, country inferred from locale or IP), the mobile or Tauri front end. (Live reading of trend sources is in scope since 2026-11-22: public pages only, no logins, each site's terms and robots.txt.)
 
 ### Later: live data sources
 
+- Feeds and pages with structured data are in scope for trend sources (decided 2026-11-22). Crawl4AI and Bright Data stay later.
 - Scraping public pages: Crawl4AI (open source, runs locally, has MCP support).
 - Sites with anti-bot protection: Bright Data Web MCP (free monthly allowance, reportedly about 5,000 requests, no card; check the current limit before relying on it).
 - Static sources the shopper or developer names later: read each one the simplest way that works (official API or feed first, then a plain download, then Crawl4AI, then Bright Data only if blocked).

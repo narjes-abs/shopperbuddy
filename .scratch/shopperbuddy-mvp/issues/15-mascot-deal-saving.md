@@ -6,8 +6,9 @@
 
 **Status:** ready-for-human
 
-Built on branch `feat/buddy` (owner approved the gaps); waits for review and landing.
+Built on branch `feat/buddy` (owner approved the gaps); waits for review and landing. The badge change decided on 2026-11-22 (round down to whole euros, shown from 1.00 up) is already built in commit 2df0f65 and tested in `tests/test_mascot_feed.py` (`test_badge_rounds_the_saving_down_to_whole_euros`, `test_saving_under_one_euro_has_no_badge`). Thresholds stay at 15 % or 50 (decisions.md, O15).
 
 - [x] `saving` and `big_saving` on the deal card JSON, thresholds in settings
 - [x] Bounds inclusive at 15 % and 50
-- [ ] Owner confirms the thresholds and the "+€" badge rounding (half-up, whole euros)
+- [x] Badge rounds down to whole euros and shows from 1.00 up (built; was "half-up")
+- [ ] Owner confirms the thresholds (decided: stay at 15 % or 50)
