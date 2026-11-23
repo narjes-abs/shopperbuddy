@@ -11,17 +11,17 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, HTTPException, Path, Query, Request
+from fastapi import FastAPI, Header, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
+from langsmith import utils as ls_utils
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from shopperbuddy.agent import build_graph
-from langchain_core.callbacks import BaseCallbackHandler
-from shopperbuddy.deals import check_default_metrics
 from shopperbuddy.catalog import Catalog, load_catalog
 from shopperbuddy.chat_models import ModelKind, make_chat_model
 from shopperbuddy.config import Settings, load_settings
@@ -29,11 +29,14 @@ from shopperbuddy.conversations import (
     ConversationIndex,
     first_shopper_text,
     last_result_of,
+    stamp,
 )
 from shopperbuddy.deal_cache import DealCache
-from shopperbuddy.deals import product_detail
+from shopperbuddy.deals import check_default_metrics, product_detail
 from shopperbuddy.models import ModelFactory, ModelRegistry, UnknownModel, default_factory
 from shopperbuddy.pricing import SavingThresholds
+from shopperbuddy.locale import region_of
+from shopperbuddy.memory import MemoryStore, memory_prompt
 from shopperbuddy.profile import MAX_LEVEL, MIN_LEVEL, Profile, ProfileStore
 from shopperbuddy.suggestions import build_suggestions
 from shopperbuddy.tools import check_tool_switches, make_tools
@@ -63,6 +66,19 @@ class BenefitOut(BaseModel):
     shop: str | None
 
 
+class MemoryOut(BaseModel):
+    id: int
+    scope: str
+    subject: str
+    text: str
+    confidence: float
+    saved_at: str
+
+
+class MemoriesOut(BaseModel):
+    items: list[MemoryOut]
+
+
 class ProfileOut(BaseModel):
     assumption_level: int
     held_benefit_ids: list[str]
@@ -79,6 +95,7 @@ class ProfileIn(BaseModel):
     assumption_level: Annotated[int, Field(ge=MIN_LEVEL, le=MAX_LEVEL, strict=True)] | None = None
     held_benefit_ids: list[str] | None = None
     benefits_answered: bool | None = None
+    locale: str | None = None  # e.g. de-DE: sets country and currency
 
     @field_validator("held_benefit_ids")
     @classmethod
@@ -170,6 +187,10 @@ def create_app(
     catalog = catalog or load_catalog()
     check_default_metrics(catalog, settings.default_metrics)
     check_tool_switches(settings.tools_enabled)
+    # Our redacting tracer is the only way a run is traced: LangChain's own switches stay off.
+    for switch in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"):
+        os.environ[switch] = "false"
+    getattr(ls_utils.get_env_var, "cache_clear")()  # LangSmith reads each variable once
     tracer = tracer or make_tracer(os.environ)
     if model is None:
         model, model_kind = make_chat_model(settings, catalog)
@@ -180,6 +201,7 @@ def create_app(
     )
     profile_store = ProfileStore(settings.app_path)
     index = ConversationIndex(settings.app_path)
+    memory_store = MemoryStore(settings.app_path)
 
     def profile_out(profile: Profile) -> ProfileOut:
         return ProfileOut(
@@ -189,8 +211,8 @@ def create_app(
             available_benefits=[
                 BenefitOut(id=b.id, name=b.name, shop=b.shop) for b in catalog.shop_benefits
             ],
-            country=catalog.country,
-            currency=catalog.currency,
+            country=profile.country or catalog.country,
+            currency=profile.currency or catalog.currency,
         )
 
     async def fill_index_from_threads(saver: AsyncSqliteSaver) -> None:
@@ -237,9 +259,12 @@ def create_app(
             settings.price_stale_days,
             settings.default_metrics,
             settings.tools_enabled,
+            memory_store,
         )
         async with AsyncSqliteSaver.from_conn_string(str(settings.threads_path)) as saver:
-            app.state.graph = build_graph(chat_model, saver, settings.system_prompt, tools, route=True)
+            app.state.graph = build_graph(chat_model, saver, settings.system_prompt, tools, route=True,
+                memory_note=lambda: memory_prompt(memory_store, profile_store),
+            )
             await fill_index_from_threads(saver)
             yield
 
@@ -320,9 +345,32 @@ def create_app(
                     messages.append(HistoryItem(role="assistant", text=text))
         return HistoryOut(conversation_id=conversation_id, messages=messages)
 
+    @app.get("/memories")
+    def get_memories() -> MemoriesOut:
+        return MemoriesOut(
+            items=[
+                MemoryOut(id=m.id, scope=m.scope, subject=m.subject, text=m.text,
+                          confidence=m.confidence, saved_at=stamp(m.saved_at))
+                for m in memory_store.recall()
+            ]
+        )
+
+    @app.delete("/memories/{memory_id}", status_code=204)
+    def delete_memory(memory_id: int) -> Response:
+        if not memory_store.forget(memory_id):
+            raise HTTPException(status_code=404, detail="No such memory.")
+        return Response(status_code=204)
+
     @app.get("/profile")
-    def get_profile() -> ProfileOut:
-        return profile_out(profile_store.load())
+    def get_profile(
+        accept_language: Annotated[str | None, Header()] = None,
+    ) -> ProfileOut:
+        profile = profile_store.load()
+        region = region_of(accept_language)
+        if not profile.country and region is not None:  # inferred once; never asked
+            profile = replace(profile, country=region.country, currency=region.currency)
+            profile_store.save(profile)
+        return profile_out(profile)
 
     @app.put("/profile")
     def put_profile(body: ProfileIn) -> ProfileOut:
@@ -330,7 +378,12 @@ def create_app(
         unknown = sorted(set(body.held_benefit_ids or []) - {b.id for b in catalog.shop_benefits})
         if unknown:  # checked against this app's catalog (422, like the other bad values)
             raise HTTPException(status_code=422, detail=f"unknown benefit ids: {unknown}")
-        changes = body.model_dump(exclude_none=True)
+        changes = body.model_dump(exclude_none=True, exclude={"locale"})
+        if body.locale is not None:
+            region = region_of(body.locale)
+            if region is None:
+                raise HTTPException(status_code=422, detail="unknown locale")
+            changes.update(country=region.country, currency=region.currency)
         if "held_benefit_ids" in changes:
             changes["held_benefit_ids"] = tuple(changes["held_benefit_ids"])
         updated = replace(current, **changes)

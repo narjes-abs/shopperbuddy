@@ -122,4 +122,5 @@ def api_url(tmp_path: Path) -> Iterator[str]:
 @pytest.fixture(autouse=True)
 def no_langsmith_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
     """A developer's LangSmith key must never make a test send traces."""
-    monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
+    for name in ("LANGSMITH_API_KEY", "LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"):
+        monkeypatch.delenv(name, raising=False)

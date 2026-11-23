@@ -29,6 +29,7 @@ REPLY_BY_CARD = {
     "unknown_metric": "I cannot judge by that. Keep at least one of the metrics from the last list.",
     "compare": "Here are the best fits from the sample catalog. Tap a card for details.",
 }
+OFF_REPLY = "That step is switched off in this setup."
 NONE_REPLY = "I could not find that in the sample catalog. Try a product like the Sony headphones."
 OTHER_REPLY = (
     "I am the Demo model and know only the sample catalog. Try asking for the best price of "
@@ -121,10 +122,14 @@ def demo_step(messages: Sequence[BaseMessage], catalog: Catalog) -> AIMessage:
     if isinstance(last, ToolMessage):
         # One round's results: every tool message after the last assistant message.
         batch = []
+        switched_off = False
         for m in reversed(messages):
             if not isinstance(m, ToolMessage):
                 break
+            switched_off = switched_off or m.status == "error"
             batch.append(_card(m))
+        if switched_off:
+            return AIMessage(content=OFF_REPLY)
         types = {str(c.get("type")) for c in batch}
         if types == {"product"}:
             return calls(("get_cached_deal", {"product_id": batch[0]["product"]["id"]}))

@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from langchain_core.tracers.context import _tracing_v2_is_enabled
+from langsmith import utils as ls_utils
 from conftest import ScriptedChatModel, tool_call
 from fastapi.testclient import TestClient
 from langchain_core.callbacks import BaseCallbackHandler
@@ -147,3 +149,51 @@ def test_a_traced_turn_shows_the_router_the_tool_calls_and_their_results(tmp_pat
     assert "router" in recorder.nodes
     assert recorder.tools[:2] == ["get_product", "get_cached_deal"]
     assert any('"type": "deal"' in o for o in recorder.outputs)
+
+
+def test_langchain_own_tracing_switches_are_turned_off_at_app_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"):
+        monkeypatch.setenv(name, "true")
+    getattr(ls_utils.get_env_var, "cache_clear")()  # LangSmith reads each variable once per process
+    create_app(make_settings(tmp_path), DemoChatModel(catalog=load_catalog()), "demo")
+    assert _tracing_v2_is_enabled() is False
+
+
+def test_the_tracer_client_redacts_and_hides_metadata() -> None:
+    tracer = make_tracer({"LANGSMITH_API_KEY": "fake-key-for-tests"})
+    assert isinstance(tracer, LangChainTracer)
+    client: Any = tracer.client
+    assert client._anonymizer is redact
+    assert client._hide_metadata is True
+
+
+@pytest.mark.parametrize(
+    ("text", "gone"),
+    [
+        ("key lsv2_pt_0123456789abcdef0123456789abcdef_ab", "lsv2_pt_0123"),
+        ("call 0170 1234567", "1234567"),
+        ("call 0170/1234567", "1234567"),
+        ("sk-abcdefghijklmnopqrstuvwx", "abcdefghijkl"),
+        ("ghp_abcdefghijklmnopqrstuvwx", "abcdefghijkl"),
+        ("mail a.b@example.co.uk now", "a.b@example"),
+    ],
+)
+def test_redact_removes_emails_phones_and_key_like_tokens(text: str, gone: str) -> None:
+    out = redact(text)
+    assert gone not in out and "[redacted]" in out
+
+
+def test_redact_leaves_order_style_number_groups_alone() -> None:
+    assert redact("order 1000 2000 3000") == "order 1000 2000 3000"
+
+
+def test_a_switched_off_step_is_not_reported_as_not_in_the_catalog(tmp_path: Path) -> None:
+    settings = replace(make_settings(tmp_path), tools_enabled={"get_product": False})
+    app = create_app(settings, DemoChatModel(catalog=load_catalog()), "demo")
+    with TestClient(app) as client:
+        events = post(client, "Best price for Sony WH-1000XM5")
+    text = "".join(d["text"] for name, d in events if name == "token")
+    assert "switched off" in text
+    assert "could not find" not in text

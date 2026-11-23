@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from types import MappingProxyType
 from datetime import UTC, date, datetime
@@ -24,6 +25,7 @@ from shopperbuddy.deals import (
     total_cost_for,
 )
 from shopperbuddy.pricing import Benefit, SavingThresholds, format_money
+from shopperbuddy.memory import MemoryStore
 from shopperbuddy.profile import ProfileStore
 
 # Which tools each goal's agent may use (the router picks the goal; see `agent.build_graph`).
@@ -37,8 +39,10 @@ GOAL_TOOLS: dict[str, tuple[str, ...]] = {
         "get_shop_benefits",
         "compute_total_cost",
         "save_deal",
+        "recall",
+        "remember",
     ),
-    "discover": ("search_products",),
+    "discover": ("search_products", "recall", "remember"),
 }
 
 # Every tool the config can switch on or off (`[tools]`).
@@ -47,7 +51,7 @@ TOOL_NAMES: frozenset[str] = frozenset(n for names in GOAL_TOOLS.values() for n 
 }
 
 # Result types of the steps before the card: never streamed as results, never history cards.
-STEP_TYPES = {"unknown_metric", "product", "offers", "deals", "benefits", "cache_miss", "saved", "price_history"}
+STEP_TYPES = {"unknown_metric", "product", "offers", "deals", "benefits", "cache_miss", "saved", "price_history", "memories", "remembered"}
 
 SEARCH_HELP = (
     "Suggest products from the catalog for a need. Propose the metrics that matter for the need "
@@ -79,6 +83,7 @@ def make_tools(
     stale_after_days: int = 3,
     default_metrics: Mapping[str, Sequence[str]] = MappingProxyType({}),
     tools_enabled: Mapping[str, bool] = MappingProxyType({}),
+    memory_store: MemoryStore | None = None,
 ) -> list[BaseTool]:
     """The tools. The profile is read at call time, so changes apply at once.
 
@@ -256,7 +261,37 @@ def make_tools(
         ]
         return json.dumps({"type": "price_history", "product_id": product_id, "points": points})
 
+    memory = memory_store or MemoryStore(profile_store.path)
+
+    @tool("recall")
+    def recall_tool(scope: str = "", subject: str = "") -> str:
+        """List what is remembered about the shopper. `scope` is profile, category or product
+        (empty for all); `subject` is the category or product id."""
+        items = memory.recall(scope or None, subject or None)
+        rows = [
+            {"id": m.id, "scope": m.scope, "subject": m.subject, "text": m.text,
+             "confidence": m.confidence}
+            for m in items
+        ]
+        return json.dumps({"type": "memories", "items": rows})
+
+    @tool("remember")
+    def remember_tool(scope: str, text: str, confidence: float, subject: str = "") -> str:
+        """Remember one short fact about the shopper for later conversations. `scope`: profile
+        (brands to avoid, benefits held), category (metrics that matter for it) or product (the
+        short list or choice); `subject` is the category or product id (empty for profile);
+        `confidence` is 0 to 1: how sure you are the shopper meant it."""
+        try:
+            saved = memory.remember(scope, text, confidence, now_fn(), subject)
+        except ValueError as problem:
+            return json.dumps({"type": "error", "message": str(problem)})
+        if saved.scope == "profile":  # the one-time profile question is now answered
+            profile_store.save(replace(profile_store.load(), profile_facts_asked=True))
+        return json.dumps({"type": "remembered", "id": saved.id, "scope": saved.scope})
+
     everything = [
+        recall_tool,
+        remember_tool,
         get_cached_deal_tool,
         save_deal_tool,
         get_price_history_tool,

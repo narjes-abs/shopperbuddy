@@ -23,7 +23,10 @@ REDACTED = "[redacted]"
 _PATTERNS = (
     re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"),  # email
     re.compile(r"\+\d[\d\s().-]{6,}\d"),  # international phone number
-    re.compile(r"\(?\d{3,5}\)?[\s.-]\d{3,4}[\s.-]\d{3,4}\b"),  # national phone number, not a date
+    re.compile(r"\(\d{3}\)\s?\d{3}[\s.-]\d{4}\b"),  # US phone number with brackets
+    re.compile(r"\b\d{3}[.-]\d{3}[.-]\d{4}\b"),  # US phone number with dots or dashes
+    re.compile(r"\b0\d{3,4}[\s/-]?\d{6,8}\b"),  # national number with a leading 0, not a date
+    re.compile(r"\blsv2_[a-z]{2}_[A-Za-z0-9_]{20,}"),  # LangSmith keys
     re.compile(r"\b(?:sk|ghp|xox[bp])[-_][A-Za-z0-9_-]{16,}"),  # API keys and tokens
 )
 

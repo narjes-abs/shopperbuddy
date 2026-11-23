@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -102,9 +102,10 @@ def build_graph(
     system_prompt: str,
     tools: Sequence[BaseTool],
     route: bool = False,
+    memory_note: Callable[[], str] | None = None,
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
     """Compile the graph described in the module docstring. The system prompt is prepended
-    at call time.
+    at call time, followed by `memory_note()` (long-term memory) when that is not empty.
 
     A run may pass `configurable.model`; every node then uses it instead of `model`,
     so one turn never mixes two models.
@@ -125,8 +126,10 @@ def build_graph(
         # Fail closed: in route mode an unknown goal gets no tools (the edge below never sends one).
         allowed = GOAL_TOOLS.get(state.get("goal", ""), ()) if route else None
         usable = [t for t in tools if allowed is None or t.name in allowed]
+        note = memory_note() if memory_note else ""
+        prompt = f"{system_prompt}\n\n{note}" if note else system_prompt
         reply = await turn_model(config).bind_tools(usable).ainvoke(
-            [SystemMessage(system_prompt), *state["messages"]]
+            [SystemMessage(prompt), *state["messages"]]
         )
         return {"messages": [reply]}
 

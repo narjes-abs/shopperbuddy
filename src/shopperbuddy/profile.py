@@ -19,6 +19,9 @@ class Profile:
     assumption_level: int = 3
     held_benefit_ids: tuple[str, ...] = ()
     benefits_answered: bool = False
+    country: str = ""
+    currency: str = ""
+    profile_facts_asked: bool = False
 
     def __post_init__(self) -> None:
         if not MIN_LEVEL <= self.assumption_level <= MAX_LEVEL:
@@ -51,6 +54,9 @@ class ProfileStore:
             assumption_level=stored.get("assumption_level", defaults.assumption_level),
             held_benefit_ids=tuple(stored.get("held_benefit_ids", defaults.held_benefit_ids)),
             benefits_answered=stored.get("benefits_answered", defaults.benefits_answered),
+            country=stored.get("country", defaults.country),
+            currency=stored.get("currency", defaults.currency),
+            profile_facts_asked=stored.get("profile_facts_asked", defaults.profile_facts_asked),
         )
 
     def save(self, profile: Profile) -> None:
@@ -58,6 +64,9 @@ class ProfileStore:
             "assumption_level": profile.assumption_level,
             "held_benefit_ids": list(profile.held_benefit_ids),
             "benefits_answered": profile.benefits_answered,
+            "country": profile.country,
+            "currency": profile.currency,
+            "profile_facts_asked": profile.profile_facts_asked,
         }
         with closing(self._connect()) as conn, conn:
             conn.executemany(
