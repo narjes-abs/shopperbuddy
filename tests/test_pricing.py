@@ -344,3 +344,62 @@ def test_format_money_has_two_decimals_and_no_symbol(amount: str, text: str) -> 
 )
 def test_display_saving_hides_under_one_and_rounds_down(saving: str, shown: str) -> None:
     assert pricing.display_saving(Decimal(saving)) == Decimal(shown)
+
+
+@pytest.mark.parametrize(
+    ("saving", "reference", "expected"),
+    [
+        ("0", "268.99", "0.00"),
+        ("0.01", "268.99", "0.00"),
+        ("30.01", "268.99", "0.74"),  # share 0.1116 / 0.15 beats amount 30.01 / 50
+        ("21.00", "289.99", "0.48"),
+        ("30.00", "929.00", "0.60"),  # amount 30 / 50 beats share
+        ("50.00", "9999.00", "1.00"),  # at big_saving_amount
+        ("49.99", "9999.00", "1.00"),  # 49.99 / 50 = 0.9998 rounds up to 1.00 when shown
+        ("500.00", "600.00", "1.00"),  # capped at 1
+    ],
+)
+def test_saving_part_is_the_larger_ratio_capped_at_one(
+    saving: str, reference: str, expected: str
+) -> None:
+    part = pricing.saving_part(Decimal(saving), Decimal(reference), pricing.SavingThresholds())
+    assert pricing.format_money(part) == expected
+    assert 0 <= part <= 1
+
+
+def test_saving_part_is_zero_for_no_saving_or_no_reference() -> None:
+    t = pricing.SavingThresholds()
+    assert pricing.saving_part(Decimal("-5"), Decimal("100"), t) == 0
+    assert pricing.saving_part(Decimal("5"), Decimal("0"), t) == 0
+
+
+@pytest.mark.parametrize(
+    ("reference", "price", "saving"),
+    [("299.00", "249.00", "50.00"), ("299.00", "299.00", "0.00"), ("299.00", "298.99", "0.01"),
+     ("299.00", "300.00", "-1.00")],
+)
+def test_saving_against_a_reference_price(reference: str, price: str, saving: str) -> None:
+    assert pricing.saving_against(Decimal(reference), Decimal(price)) == Decimal(saving)
+
+
+@pytest.mark.parametrize(("price", "delivery", "total"), [("249.00", "4.90", "253.90"), ("249.00", "0", "249.00")])
+def test_total_cost_adds_delivery(price: str, delivery: str, total: str) -> None:
+    assert pricing.total_cost(Decimal(price), Decimal(delivery)) == Decimal(total)
+
+
+@pytest.mark.parametrize(
+    ("saving", "reference", "real"),
+    [
+        ("9.99", "400.00", False),   # under 10.00 and under 5 % (20.00)
+        ("10.00", "400.00", True),   # exactly the amount
+        ("4.99", "100.00", False),   # under 5 % and under 10.00
+        ("5.00", "100.00", True),    # exactly 5 %
+        ("0.00", "100.00", False),
+        ("0.80", "15.80", False),    # 5.06 %, but the card could only say 0.80: under 1.00 never counts
+        ("0.99", "10.00", False),    # 9.9 % but displays as 0
+        ("1.00", "10.00", True),     # displays as 1.00, 10 %
+        ("-5.00", "100.00", False),
+    ],
+)
+def test_a_real_saving_is_the_amount_or_the_share_and_shows_at_least_1_00(saving: str, reference: str, real: bool) -> None:
+    assert pricing.is_real_saving(Decimal(saving), Decimal(reference), Decimal("10.00"), Decimal("0.05")) is real

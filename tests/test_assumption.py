@@ -99,9 +99,7 @@ def test_answering_saves_at_the_chosen_scope_and_the_chat_goes_on(tmp_path: Path
     client = start(tmp_path, ask_script(0.3))
     say(client)
     events = parse_sse(answer(client, "profile").text)
-    assert ("token", {"text": "noted"}) in [(n, d) for n, d in events if n == "token"][:1] or any(
-        n == "token" for n, _ in events
-    )
+    assert "noted" in "".join(d["text"] for n, d in events if n == "token")
     assert events[-1][0] == "done"
     (item,) = client.get("/memories").json()["items"]
     assert (item["scope"], item["subject"], item["text"]) == ("profile", "", "Wants ANC")
@@ -153,13 +151,55 @@ def test_a_button_label_sent_as_a_message_answers_the_question(tmp_path: Path) -
 
 
 def test_a_new_message_closes_the_open_question_without_saving(tmp_path: Path) -> None:
-    script = [*ask_script(0.3), route_to("deal"), "hello again"]
+    script = [*ask_script(0.3)[:2], route_to("deal"), "hello again"]
     client = start(tmp_path, script)
     say(client)
     events = say(client, "something else")
     assert events[-1][0] == "done"
     assert client.get("/memories").json()["items"] == []
     assert client.get("/conversations/c1").json()["pending_question"] is None
+    texts = [(m["role"], m["text"]) for m in client.get("/conversations/c1").json()["messages"] if m["text"]]
+    assert ("assistant", "noted") not in texts  # closing the question runs no hidden model turn
+    assert texts[-1] == ("assistant", "hello again")
+
+
+def test_raising_the_level_while_a_question_is_open_does_not_save_after_skip(tmp_path: Path) -> None:
+    client = start(tmp_path, ask_script(0.3), level=3)
+    say(client)
+    assert client.put("/profile", json={"assumption_level": 5}).status_code == 200
+    assert answer(client, "skip").status_code == 200
+    assert client.get("/memories").json()["items"] == []
+
+
+def test_raising_the_level_then_typing_does_not_save(tmp_path: Path) -> None:
+    client = start(tmp_path, [*ask_script(0.3)[:2], route_to("deal"), "hi"], level=3)
+    say(client)
+    client.put("/profile", json={"assumption_level": 5})
+    say(client, "something else")
+    assert client.get("/memories").json()["items"] == []
+
+
+def test_a_model_failure_after_closing_a_question_gives_an_error_event(tmp_path: Path) -> None:
+    client = start(tmp_path, [*ask_script(0.3)[:2], route_to("deal")])  # no reply left for the new turn
+    say(client)
+    events = say(client, "something else")
+    assert [n for n, _ in events][-1] == "error"
+    assert client.get("/memories").json()["items"] == []
+
+
+def test_an_answer_after_the_level_rose_still_saves_at_the_chosen_scope(tmp_path: Path) -> None:
+    client = start(tmp_path, ask_script(0.3), level=3)
+    say(client)
+    client.put("/profile", json={"assumption_level": 5})
+    answer(client, "profile")
+    (item,) = client.get("/memories").json()["items"]
+    assert item["scope"] == "profile"
+
+
+@pytest.mark.parametrize(("confidence", "asks"), [(0.79, True), (0.8, False)])
+def test_the_level_1_edge_at_the_api(tmp_path: Path, confidence: float, asks: bool) -> None:
+    client = start(tmp_path, ask_script(confidence), level=1)
+    assert bool(questions(say(client))) is asks
 
 
 def test_a_correction_moves_a_memory_to_another_scope(tmp_path: Path) -> None:

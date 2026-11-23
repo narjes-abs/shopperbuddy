@@ -48,7 +48,7 @@ def test_css_components_use_only_theme_variables() -> None:
     css = build_theme.render_css(_tokens())
     components = css.split("/* components */", 1)[1]
 
-    for hook in (".sb-home .gb", ".sb-header .gb", ".sb-home", ".sb-header", ".sb-badge"):
+    for hook in (".sb-home .buddy", ".sb-header .buddy", ".sb-home", ".sb-header", ".sb-badge"):
         assert hook in components
     assert "stChatMessage" in components
     assert "#" not in components
@@ -131,3 +131,10 @@ def test_css_shows_custom_assistant_avatar_at_40px() -> None:
     rule = components.split('[data-testid="stChatMessageAvatarImage"]', 1)[1].split("}", 1)[0]
 
     assert "width: 40px" in rule and "height: 40px" in rule
+
+
+def test_css_gives_the_trends_title_room_above_the_first_card_row() -> None:
+    css = build_theme.render_css(_tokens())
+
+    rule = css.split(".sb-section--trends {", 1)[1].split("}", 1)[0]
+    assert "padding-bottom: var(--sb-space-md);" in rule

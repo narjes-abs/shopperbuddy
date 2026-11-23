@@ -69,6 +69,7 @@ get_offers = true
 get_price_history = true
 get_deals = true
 get_shop_benefits = true
+get_trend = true
 compute_total_cost = true
 save_deal = true
 search_products = true
@@ -82,3 +83,35 @@ move_memory = true
 [cache]
 deal_fresh_hours = 24
 price_stale_days = 3
+
+# The trend picker ("Worth a look today"). Every key is optional; these are the defaults,
+# except household_categories, which names the categories an outside offer may belong to.
+[trends]
+min_saving_amount = "10.00"   # a saving counts at this amount ...
+min_saving_share = "0.05"     # ... or at this share of the reference price
+weight_saving = "0.60"
+weight_time = "0.25"
+weight_featured = "0.15"
+floor = "0.30"                # cards scoring below this are never shown
+max_cards = 6
+max_per_category = 2
+household_categories = ["groceries", "energy", "internet", "mobile", "home", "electronics"]
+
+# How trend sets are refreshed: "background" (a timer in the API, every refresh_hours, 6 to 12),
+# "manual" (only `uv run python -m shopperbuddy.trends refresh`) or "off". Default in code: off.
+refresh = "background"
+refresh_hours = 8
+refresh_timeout_s = 120       # one run stops after this; the last good set stays
+keep_per_set = 24             # cards stored per set; the page shows max_cards of them
+
+# Live trend sources. Only a source the owner has read the terms of may be switched on (ADR 0005).
+# mydealz, checked 2026-11-23: robots.txt starts "Allow: /" and does not name /rss; the terms
+# (AGB) say nothing on feeds or bots. Pictures: no grant, so images_ok stays false.
+[[trends.sources]]
+id = "mydealz-hot"
+kind = "feed"
+url = "https://www.mydealz.de/rss/deals"
+country = "DE"
+trust = 0.8
+terms_ok = true
+images_ok = false

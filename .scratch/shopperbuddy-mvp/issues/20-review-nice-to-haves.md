@@ -9,4 +9,4 @@
 - [ ] N1: a bad `[pricing]` value (not a number, or a negative share) is rejected with an error that names the setting (`src/shopperbuddy/config.py`), with tests at the edges (0, negative, text)
 - [x] N2: glossary entries for Saving, Big saving and Mascot state (done in F0, together with the UX spec terms)
 - [ ] N3: the comment in `clients/streamlit/mascot/controller.js` no longer says it paints "the newest assistant avatar image"; it says it paints the avatars marked live
-- [ ] N4: an AppTest checks that the streamed avatar carries `data-gb-live`
+- [ ] N4: an AppTest checks that the streamed avatar carries `data-buddy-live`

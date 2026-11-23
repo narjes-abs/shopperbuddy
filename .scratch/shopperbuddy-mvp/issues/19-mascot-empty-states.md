@@ -7,5 +7,5 @@
 **Status:** ready-for-agent
 
 - [x] API down shows `render(MascotState.OOPS, 120)` under the error box
-- [ ] A Discovery or Deal search with no match shows Oops next to the "not in the catalog" text
-- [ ] Any future list screen with no items shows Idle with a one-line hint
+- [x] A Discovery or Deal search with no match shows Oops next to the "not in the catalog" text (live turn: the reply avatar goes Oops on a `none` result, `TurnFeed`; a reloaded reply has no stored `none` card, so it rests as Idle)
+- [x] (All chats, empty: Idle 120 above the hint) Any future list screen with no items shows Idle with a one-line hint

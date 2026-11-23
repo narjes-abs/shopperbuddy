@@ -240,3 +240,37 @@ def is_big_saving(saving: Decimal, next_best: Decimal, share: Decimal, amount: D
     if saving <= 0:
         return False
     return saving >= next_best * share or saving >= amount
+
+
+def saving_part(saving: Decimal, reference: Decimal, thresholds: SavingThresholds) -> Decimal:
+    """The saving part of a trend score, from 0 to 1.
+
+    The larger of the saving's share of `reference` divided by `thresholds.share`, and the
+    saving divided by `thresholds.amount`, capped at 1. No saving or no reference gives 0.
+    """
+    if saving <= 0 or reference <= 0:
+        return Decimal(0)
+    ratios = []
+    if thresholds.share > 0:
+        ratios.append(saving / reference / thresholds.share)
+    if thresholds.amount > 0:
+        ratios.append(saving / thresholds.amount)
+    return min(Decimal(1), max(ratios, default=Decimal(1)))
+
+
+def saving_against(reference: Decimal, price: Decimal) -> Decimal:
+    """What the shopper saves against a reference price (a list price): reference minus price."""
+    return reference - price
+
+
+def total_cost(price: Decimal, delivery: Decimal) -> Decimal:
+    """An offer's price with its known delivery cost added."""
+    return price + delivery
+
+
+def is_real_saving(saving: Decimal, reference: Decimal, min_amount: Decimal, min_share: Decimal) -> bool:
+    """True when `saving` is at least `min_amount` or at least `min_share` of `reference` (both
+    inclusive) and still shows as 1.00 or more (a saving under 1.00 is never shown, so it never counts)."""
+    if display_saving(saving) < 1:
+        return False
+    return saving >= min_amount or saving >= reference * min_share

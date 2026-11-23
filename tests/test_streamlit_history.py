@@ -131,3 +131,41 @@ def test_new_chat_on_the_page_is_the_primary_action_not_a_row(
     new_chat = next(b for b in at.button if b.key == "history-new-chat")
     assert new_chat.proto.type == "primary"
     assert all(b.proto.type != "primary" for b in at.button if str(b.key).startswith("history-row-"))
+
+
+def test_empty_history_shows_idle_buddy_next_to_the_hint(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at = open_history(api_url, monkeypatch)
+    text = page_text(at)
+    assert 'class="buddy buddy--idle"' in text
+    assert text.index('class="buddy buddy--idle"') < text.index(EMPTY_LINE)
+
+
+def test_history_with_a_conversation_shows_no_empty_state_buddy(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from api_client import ApiClient
+
+    list(ApiClient(api_url).send("one", "hello"))
+    at = open_history(api_url, monkeypatch)
+    assert EMPTY_LINE not in page_text(at)
+    assert 'class="buddy buddy--idle"' not in page_text(at)
+
+
+def test_all_chats_title_uses_the_page_header_class_so_it_sits_level_with_the_back_arrow(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at = open_history(api_url, monkeypatch)
+    html = [m.value for m in at.markdown]
+    assert '<div class="sb-header sb-header--page">All chats</div>' in html
+
+
+def test_assistant_bubble_keeps_room_below_a_last_card() -> None:
+    """Streamlit's markdown block pulls its bottom edge up 16px, so a card or button at the end of a reply
+    would touch the bubble's edge without extra bottom padding."""
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / "clients" / "streamlit" / "header.css").read_text()
+    rule = css.split('[data-testid="stChatMessage"]:has(.sb-card, [data-testid="stButton"]) {', 1)[1].split("}", 1)[0]
+    assert "padding-bottom: var(--sb-space-lg);" in rule

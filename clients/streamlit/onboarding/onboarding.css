@@ -1,0 +1,108 @@
+/* Onboarding slides (UX 15). Hand-written: theme.css is generated from design/tokens.json. */
+.sb-onb { max-width: 420px; margin: 0 auto; padding-top: 32px; outline-offset: 4px; }
+.sb-onb__viewport { overflow: hidden; border-radius: var(--sb-radius-lg); }
+.sb-onb__track { display: flex; transition: transform 0.45s ease; }
+.sb-onb__slide {
+  flex: 0 0 100%;
+  box-sizing: border-box;
+  padding: var(--sb-space-sm) var(--sb-space-md) var(--sb-space-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--sb-space-md);
+}
+.sb-onb__slide h2 { margin: 0; padding: 0; font-size: 26px; line-height: 1.25; font-weight: 700; }
+.sb-onb__slide p { margin: 0; color: var(--sb-muted); font-size: 16px; line-height: 1.5; max-width: 340px; }
+.sb-onb__pill {
+  display: inline-block;
+  padding: 0 var(--sb-space-md);
+  border-radius: var(--sb-radius-pill);
+  background: var(--sb-accent);
+  color: var(--sb-accent-fg);
+}
+.sb-mascot-slot:empty { display: none; }
+/* The app-icon badge: Buddy on a soft rounded tile. */
+.sb-mascot-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 80px;
+  border-radius: 24px;
+  background: var(--sb-soft);
+  border: 1px solid var(--sb-line);
+  box-shadow: 0 4px 12px rgba(23, 48, 42, 0.08);
+}
+.sb-mascot-slot .buddy { margin: 0; }
+.sb-onb__pic { width: 100%; min-height: 168px; display: flex; align-items: center; justify-content: center; }
+
+/* Drawn card shapes: bars stand in for text. */
+.sb-onb__card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sb-space-sm);
+  padding: var(--sb-space-lg);
+  background: var(--sb-surface);
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-radius-md);
+  box-shadow: 0 6px 18px rgba(23, 48, 42, 0.08);
+}
+.sb-onb__card--deal { width: 240px; align-items: flex-start; }
+.sb-onb__bar { display: block; height: 10px; border-radius: var(--sb-radius-pill); background: var(--sb-line); }
+.sb-onb__bar--big { height: 20px; background: var(--sb-soft); border: 1px solid var(--sb-accent); }
+.sb-onb__rule { display: block; width: 100%; height: 1px; background: var(--sb-line); margin: var(--sb-space-xs) 0; }
+.sb-onb__btn { display: block; width: 100%; height: 28px; margin-top: var(--sb-space-xs); border-radius: var(--sb-radius-pill); background: var(--sb-accent); opacity: 0.85; }
+.sb-onb__pair { display: flex; gap: var(--sb-space-md); justify-content: center; }
+.sb-onb__card--tile { position: relative; width: 120px; align-items: flex-start; padding-top: var(--sb-space-lg); }
+.sb-onb__card--best { border-color: var(--sb-accent); background: var(--sb-soft); }
+.sb-onb__mark {
+  position: absolute;
+  top: -10px;
+  left: var(--sb-space-md);
+  padding: 2px var(--sb-space-sm);
+  border-radius: var(--sb-radius-pill);
+  background: var(--sb-accent);
+  color: var(--sb-accent-fg);
+  font-size: 11px;
+  font-weight: 700;
+}
+.sb-onb__thumb { display: block; width: 100%; height: 44px; border-radius: var(--sb-radius-sm); background: var(--sb-tint-1); }
+.sb-onb__card--best .sb-onb__thumb { background: var(--sb-tint-4); }
+.sb-onb__chips { display: flex; flex-wrap: wrap; gap: var(--sb-space-sm); justify-content: center; max-width: 320px; }
+.sb-onb__chip {
+  padding: var(--sb-space-sm) var(--sb-space-lg);
+  border-radius: var(--sb-radius-pill);
+  background: var(--sb-surface);
+  border: 1px solid var(--sb-accent);
+  color: var(--sb-fg);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sb-onb__dots { display: flex; gap: var(--sb-space-sm); justify-content: center; padding: var(--sb-space-xs) 0; }
+.sb-onb__dot {
+  width: 8px; height: 8px; padding: 0; border: 0; border-radius: var(--sb-radius-pill);
+  background: var(--sb-line); cursor: pointer; transition: width 0.25s ease, background 0.25s ease;
+}
+.sb-onb__dot[aria-current="true"] { width: 24px; background: var(--sb-accent); }
+
+/* The name field and Get started stay in Streamlit's fixed bottom bar. */
+.st-key-onboarding-start button {
+  min-height: 48px;
+  background: var(--sb-accent);
+  border: 1px solid var(--sb-accent);
+  color: var(--sb-accent-fg);
+  font-weight: 600;
+}
+.st-key-onboarding-start button p { color: var(--sb-accent-fg); font-weight: 600; }
+
+@media (max-height: 700px) {
+  .sb-onb__pic { min-height: 140px; }
+  .sb-onb__slide { gap: var(--sb-space-sm); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-onb__track, .sb-onb__dot { transition: none; }
+}

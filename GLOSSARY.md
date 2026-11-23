@@ -14,6 +14,10 @@ _Avoid_: User, customer, client
 What the assistant knows about a shopper that was given once and persists across conversations: budget habits, preferences, and the account benefits they hold.
 _Avoid_: User settings, account
 
+**Display name**:
+What the Shopper asks to be called, one optional name of 1 to 40 characters kept in the local app file. Home greets with it; it never reaches the model or a log.
+_Avoid_: Username, account name
+
 **Account benefit**:
 Money-saving value a shopper holds outside any single purchase: cashback programs, coupons, loyalty or card points.
 _Avoid_: Discount, perk
@@ -143,6 +147,10 @@ _Avoid_: Dashboard, landing page
 The message input pinned at the bottom of Home, a conversation, a product page and a trend page.
 _Avoid_: Search box, prompt
 
+**Product card**:
+The shared drawing of one product or offer with one amount: picture tile, title, at most two chips, a reason line, the amount with its label, the shop and the price date, and the sample mark.
+_Avoid_: Tile (in product text), listing
+
 **Suggestion chip**:
 A ready-made message built at run time; a tap sends exactly its text.
 _Avoid_: Starter, quick reply
@@ -190,6 +198,10 @@ _Avoid_: Discount (that is a shop benefit)
 
 **Big saving**:
 A saving of at least 15 % of the runner-up total or at least 50; both thresholds are settings.
+
+**Onboarding**:
+The three short slides a new Shopper sees once before Home, with an optional name field and "Get started". Settings can show it again.
+_Avoid_: Tutorial, tour, welcome screen
 
 **Mascot state**:
 One value of the `MascotState` enum that screens pass to the mascot module to say what Buddy does; screens never touch the drawing.

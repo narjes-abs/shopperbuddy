@@ -17,9 +17,14 @@ from continue_view import MAX_ROWS, row_label
 from dialogs import settings_dialog
 from mascot import MascotState
 from mascot_feed import TurnFeed, ended_state, watch
-from views import route
+from onboarding import render_onboarding
+from product_page import render_product
+from trend_page import render_trend
+from trends_view import render_trends
+from views import ASKED_KEY, PENDING_KEY, avatar_label, greeting_html, route
 
-PENDING_KEY = "pending_text"
+ANSWER_KEY = "answer_choice"  # (choice id, label) of a tapped memory-question choice
+QUESTION_KEY = "pq"  # the open memory question keeps one widget key in the live turn and after a rerun
 MASCOT_TURN_KEY = "mascot_turn"
 PROMISE = "I find the real total cost: price, delivery, fees, your discounts."
 
@@ -90,7 +95,7 @@ def render_history(client: ApiClient, came_from: str) -> None:
             if CONVERSATION_ID.fullmatch(came_from):
                 open_conversation(came_from)
             go_home()
-        st.markdown('<div class="sb-header">All chats</div>', unsafe_allow_html=True, width="stretch")
+        st.markdown('<div class="sb-header sb-header--page">All chats</div>', unsafe_allow_html=True, width="stretch")
     if st.button("New chat", key="history-new-chat", type="primary", width="stretch"):
         go_home()
     try:
@@ -99,19 +104,23 @@ def render_history(client: ApiClient, came_from: str) -> None:
         st.error(API_DOWN)
         return
     if not items:
-        st.markdown(f'<div class="sb-empty">{EMPTY_HISTORY}</div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="sb-home">{mascot.render(MascotState.IDLE, 120)}'
+            f'<div class="sb-empty">{EMPTY_HISTORY}</div></div>',
+            unsafe_allow_html=True,
+        )
         return
     render_rows(items, "history-row")
 
 
-def render_home(client: ApiClient) -> str | None:
+def render_home(client: ApiClient, name: str | None) -> str | None:
     """The start screen; returns the chip text the shopper tapped, if any."""
     try:
         recent = client.conversations(MAX_ROWS)
     except httpx.HTTPError:
         recent = []
     with st.container(key="home-header", horizontal=True, horizontal_alignment="right"):
-        if st.button("Settings", key="home-settings", help="Settings", width="content"):
+        if st.button(avatar_label(name), key="home-settings", help="Settings", width="content"):
             st.session_state["open_settings"] = True
             st.rerun()
     # The page opens at the top, so Buddy's head is never scrolled out of sight.
@@ -123,11 +132,12 @@ def render_home(client: ApiClient) -> str | None:
     promise = "" if recent else f"<p>{PROMISE}</p>"
     st.markdown(
         f'<div class="sb-home">{mascot.render(MascotState.GREET, 120, live=True)}'
-        f"<h1>What are you shopping for today?</h1>{promise}</div>",
+        f"{greeting_html(name)}<h1>What are you shopping for today?</h1>{promise}</div>",
         unsafe_allow_html=True,
     )
     if recent:
         render_continue(recent)
+    render_trends(client)
     return render_chips(client)
 
 
@@ -160,21 +170,33 @@ def render_header(client: ApiClient, model_kind: str, state: MascotState) -> Non
                 st.rerun()
 
 
+def render_about(about: dict[str, Any], conversation_id: str) -> None:
+    """"About: <name>" under the header; it opens the item's page and Back returns here."""
+    trend = about.get("kind") == "trend"
+    if st.button(f"About: {about['name']}", key="about-link", help="Open the offer page" if trend else "Open the product page"):
+        st.query_params.from_dict(
+            {"view": "trend", "t": about["id"], "from": "chat", "c": conversation_id}
+            if trend
+            else {"view": "product", "p": about["id"], "from": "chat", "c": conversation_id}
+        )
+        st.rerun()
+
+
 def main() -> None:
     st.set_page_config(page_title="ShopperBuddy", page_icon="🛒", layout="centered")
     css = "".join(
-        (Path(__file__).parent / name).read_text(encoding="utf-8") for name in ("theme.css", "header.css")
+        (Path(__file__).parent / name).read_text(encoding="utf-8") for name in ("theme.css", "header.css", "onboarding/onboarding.css")
     )
-    avatar = f'.st-key-home-settings button {{ background-image: url("{mascot.data_uri(MascotState.IDLE)}"); }}'
-    st.markdown(f"<style>{css}{mascot.page_css()}{avatar}</style>", unsafe_allow_html=True)
+    st.markdown(f"<style>{css}{mascot.page_css()}</style>", unsafe_allow_html=True)
 
     params = st.query_params
     requested = params.get("c", "")
     client = ApiClient(api_url_from_env())
     try:
         model_kind = client.health()
+        profile = client.get_profile()
         valid = bool(CONVERSATION_ID.fullmatch(requested))
-        history = client.history(requested) if valid else []
+        history, waiting, about = client.conversation(requested) if valid else ([], None, None)
     except httpx.HTTPError:
         st.error(API_DOWN)
         st.markdown(
@@ -183,9 +205,20 @@ def main() -> None:
         )
         st.stop()
 
-    view = route(params, bool(history))
+    view = route(params, bool(history), bool(profile["onboarding_seen"]))
+    if view == "onboarding":
+        render_onboarding(client, [b["name"] for b in profile["available_benefits"]])
+        st.stop()
     if view == "history":
         render_history(client, params.get("from", ""))
+        st.stop()
+    if view == "product":
+        render_product(client, params)
+        if st.session_state.pop("open_settings", False):
+            settings_dialog(client, model_kind)
+        st.stop()
+    if view == "trend":
+        render_trend(client, params)
         st.stop()
     # Streamlit's chat input cannot hold other controls, so the mode control shares the bottom bar above it.
     with st.bottom:
@@ -199,9 +232,12 @@ def main() -> None:
         for stale in ("c", "view", "from"):  # Home carries no conversation
             params.pop(stale, None)
         with home.container():
-            starter = render_home(client)
+            starter = render_home(client, profile.get("display_name"))
     # A question choice sets this, then reruns: the label goes out as the shopper's next message.
-    pending = typed or starter or st.session_state.pop(PENDING_KEY, None)
+    answer = st.session_state.pop(ANSWER_KEY, None)
+    pending = typed or starter or st.session_state.pop(PENDING_KEY, None) or (answer[1] if answer else None)
+    if typed or starter:
+        answer = None  # typing instead of tapping closes the question (the API does that)
     if view == "home" and pending:
         # The first message creates the conversation and moves to the chat view.
         history = []
@@ -221,8 +257,13 @@ def main() -> None:
     # The page runtime installs once and keeps the live copies in step (mascot module).
     # Opening the app greets once (home or a reopened conversation), then rests.
     st.html(mascot.runtime_html(header_state), unsafe_allow_javascript=True)
+    asked = st.session_state.get(ASKED_KEY) or {}
+    if about is None and asked.get("c") == conversation_id:
+        about = {"kind": asked.get("kind", "product"), "id": asked["id"], "name": asked["name"]}  # not stored yet
     if view == "chat":
         render_header(client, model_kind, header_state)
+        if about is not None:
+            render_about(about, conversation_id)
     if st.session_state.pop("open_settings", False):
         settings_dialog(client, model_kind)
     clicked = None
@@ -242,6 +283,12 @@ def main() -> None:
             for card_index, card in enumerate(group["cards"]):
                 choice = render_card(card, f"m{index}-c{card_index}", open_question)
                 clicked = clicked or choice
+    if waiting and waiting.get("kind") == "memory" and not pending:
+        with st.chat_message("assistant", avatar=mascot.data_uri(MascotState.IDLE)):
+            choice = render_card(waiting, QUESTION_KEY, True)
+        if choice:
+            st.session_state[ANSWER_KEY] = (choice["id"], choice["label"])
+            st.rerun()
     if clicked:
         try:
             client.put_profile(held_benefit_ids=clicked["benefit_ids"], benefits_answered=True)
@@ -266,11 +313,17 @@ def main() -> None:
 
             tell([MascotState.THINKING])
             cards: list[dict[str, Any]] = []
-            events = watch(client.send(conversation_id, pending), feed, tell)
+            first = asked.get("c") == conversation_id and not history  # `about` rides on the first message
+            sent_about = {"kind": asked.get("kind", "product"), "id": asked["id"]} if first else None
+            source = (
+                client.answer(conversation_id, answer[0]) if answer else client.send(conversation_id, pending, sent_about)
+            )
+            events = watch(source, feed, tell)
             st.write_stream(reply_tokens(events, cards))
             # Same key scheme as the history render, so a click survives the rerun.
             for card_index, card in enumerate(cards):
-                render_card(card, f"m{len(groups) + 1}-c{card_index}", True)
+                memory = card.get("kind") == "memory"
+                render_card(card, QUESTION_KEY if memory else f"m{len(groups) + 1}-c{card_index}", True)
 
 
 main()

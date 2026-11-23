@@ -22,6 +22,8 @@ class Profile:
     country: str = ""
     currency: str = ""
     profile_facts_asked: bool = False
+    display_name: str | None = None  # local only: never sent to the model, never logged
+    onboarding_seen: bool = False
 
     def __post_init__(self) -> None:
         if not MIN_LEVEL <= self.assumption_level <= MAX_LEVEL:
@@ -57,6 +59,8 @@ class ProfileStore:
             country=stored.get("country", defaults.country),
             currency=stored.get("currency", defaults.currency),
             profile_facts_asked=stored.get("profile_facts_asked", defaults.profile_facts_asked),
+            display_name=stored.get("display_name", defaults.display_name),
+            onboarding_seen=stored.get("onboarding_seen", defaults.onboarding_seen),
         )
 
     def save(self, profile: Profile) -> None:
@@ -67,6 +71,8 @@ class ProfileStore:
             "country": profile.country,
             "currency": profile.currency,
             "profile_facts_asked": profile.profile_facts_asked,
+            "display_name": profile.display_name,
+            "onboarding_seen": profile.onboarding_seen,
         }
         with closing(self._connect()) as conn, conn:
             conn.executemany(

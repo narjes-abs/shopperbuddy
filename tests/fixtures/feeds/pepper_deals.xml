@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:pepper="http://www.pepper.com/rss" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Deals Example</title>
+    <link>https://deals-example.test/</link>
+    <item>
+      <title>Made-up Glass Set (2 pieces)</title>
+      <link>https://deals-example.test/deals/glass-set-1</link>
+      <pubDate>Sun, 22 Nov 2026 08:00:00 +0000</pubDate>
+      <guid>deal-1</guid>
+      <category>Home</category>
+      <pepper:merchant name="Example Shop" price="18,98€"/>
+      <media:content url="https://deals-example.test/img/1.jpg"/>
+    </item>
+    <item>
+      <title>Made-up Lamp</title>
+      <link>https://deals-example.test/deals/lamp-2</link>
+      <pubDate>Sun, 22 Nov 2026 07:00:00 +0000</pubDate>
+      <guid>deal-2</guid>
+      <pepper:merchant price="1.249,00€"/>
+    </item>
+    <item>
+      <title>Made-up Voucher Talk (no price)</title>
+      <link>https://deals-example.test/deals/talk-3</link>
+      <pubDate>Sun, 22 Nov 2026 06:00:00 +0000</pubDate>
+      <guid>deal-3</guid>
+      <pepper:merchant name="Example Shop"/>
+    </item>
+  </channel>
+</rss>

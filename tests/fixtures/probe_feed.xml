@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>Shop A</title>
+<item><title>Item</title><link>https://shop-a.test/i</link><g:price>79.00 EUR</g:price><g:sale_price>59.00 EUR</g:sale_price><g:availability>in_stock</g:availability></item>
+</channel></rss>

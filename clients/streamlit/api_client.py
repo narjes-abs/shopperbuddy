@@ -8,6 +8,7 @@ import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any, Literal, cast
+from urllib.parse import quote
 
 import httpx
 
@@ -20,6 +21,10 @@ API_DOWN = (
     "ShopperBuddy cannot reach its API right now. "
     "Start it with scripts/dev.sh, then reload this page."
 )
+
+
+class TrendEnded(Exception):
+    """The offer behind a trend card has ended (the API answered 410)."""
 
 
 @dataclass(frozen=True)
@@ -96,8 +101,18 @@ class ApiClient:
 
     def history(self, conversation_id: str) -> list[dict[str, Any]]:
         """Items `{role, text, card}`; `card` is a card dict or None."""
-        messages: list[dict[str, Any]] = self._get(f"/conversations/{conversation_id}")["messages"]
-        return messages
+        return self.conversation(conversation_id)[0]
+
+    def conversation(
+        self, conversation_id: str
+    ) -> tuple[list[dict[str, Any]], dict[str, Any] | None, dict[str, Any] | None]:
+        """The history items, the open quick question card (`pending_question`) and `about`
+        (`{kind, id, name}`, the item the conversation started with); each None when absent."""
+        body = self._get(f"/conversations/{conversation_id}")
+        messages: list[dict[str, Any]] = body["messages"]
+        pending: dict[str, Any] | None = body.get("pending_question")
+        about: dict[str, Any] | None = body.get("about")
+        return messages, pending, about
 
     def conversations(self, limit: int = 3) -> list[dict[str, Any]]:
         """The newest conversations `{id, title, updated_at, last_result, about}`, newest first."""
@@ -109,6 +124,41 @@ class ApiClient:
         items: list[dict[str, str]] = self._get("/suggestions")["suggestions"]
         return items
 
+    def product(self, product_id: str) -> dict[str, Any] | None:
+        """The product page body `{product, deal, offers, benefits, prompts}`; None when unknown (404)."""
+        response = httpx.get(f"{self.base_url}/products/{product_id}", timeout=10)
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        body: dict[str, Any] = response.json()
+        return body
+
+    def trends(self) -> dict[str, Any] | None:
+        """The trend set `{cards, source, built_at, stale}`; None on any HTTP error or bad body,
+        because the section is optional and Home just leaves it out."""
+        try:
+            response = httpx.get(f"{self.base_url}/trends", timeout=10)
+            response.raise_for_status()
+            body = response.json()
+        except (httpx.HTTPError, ValueError):
+            return None
+        if not isinstance(body, dict) or not isinstance(body.get("cards"), list):
+            return None
+        result: dict[str, Any] = body
+        return result
+
+    def trend(self, trend_id: str) -> dict[str, Any] | None:
+        """One trend card; None when unknown (404). Raises `TrendEnded` for an offer that has ended (410)."""
+        response = httpx.get(f"{self.base_url}/trends/{quote(trend_id, safe=':')}", timeout=10)
+        if response.status_code in (404, 422):  # 422: an id the API refuses is just unknown
+            return None
+        if response.status_code == 410:
+            raise TrendEnded
+        response.raise_for_status()
+        body = response.json()
+        card = body.get("card") if isinstance(body, dict) else None
+        return card if isinstance(card, dict) else None
+
     def get_profile(self) -> dict[str, Any]:
         profile: dict[str, Any] = self._get("/profile")
         return profile
@@ -119,8 +169,37 @@ class ApiClient:
         profile: dict[str, Any] = response.json()
         return profile
 
-    def send(self, conversation_id: str, text: str) -> Iterator[StreamEvent]:
-        url = f"{self.base_url}/conversations/{conversation_id}/messages"
-        with httpx.stream("POST", url, json={"text": text}, timeout=120) as response:
+    def models(self) -> dict[str, Any] | None:
+        """`{active, choices, panel}`, or None when the developer panel is off or unreachable."""
+        try:
+            body: dict[str, Any] = self._get("/models")
+        except httpx.HTTPError:
+            return None
+        return body if body.get("panel") else None
+
+    def switch_model(self, model_id: str) -> tuple[int, dict[str, Any]]:
+        """Check and switch. 200 -> (200, {active, check}); 409 -> (409, check result with `reason`).
+
+        Up to two probes of `check_timeout_s` each, so the timeout is generous.
+        """
+        response = httpx.put(f"{self.base_url}/models/active", json={"id": model_id}, timeout=45)
+        if response.status_code not in (200, 409):
+            response.raise_for_status()
+        result: dict[str, Any] = response.json()
+        return response.status_code, result
+
+    def _stream(self, path: str, body: dict[str, Any]) -> Iterator[StreamEvent]:
+        with httpx.stream("POST", f"{self.base_url}{path}", json=body, timeout=120) as response:
             response.raise_for_status()
             yield from parse_sse(response.iter_lines())
+
+    def send(self, conversation_id: str, text: str, about: dict[str, str] | None = None) -> Iterator[StreamEvent]:
+        """`about` is `{kind, id}` on a conversation's first message; the server loads the item."""
+        body: dict[str, Any] = {"text": text}
+        if about is not None:
+            body["about"] = about
+        return self._stream(f"/conversations/{conversation_id}/messages", body)
+
+    def answer(self, conversation_id: str, choice: str) -> Iterator[StreamEvent]:
+        """Answer the open quick question with a choice id; the reply streams like `send`."""
+        return self._stream(f"/conversations/{conversation_id}/answer", {"choice": choice})

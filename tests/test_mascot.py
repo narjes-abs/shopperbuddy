@@ -39,7 +39,7 @@ def test_timings_live_in_the_module() -> None:
 def test_every_state_renders_with_its_class_role_and_label(state: MascotState) -> None:
     svg = mascot.render(state, 40)
 
-    assert f'class="gb gb--{state.value}"' in svg
+    assert f'class="buddy buddy--{state.value}"' in svg
     assert 'role="img"' in svg
     assert f'aria-label="{mascot.LABELS[state]}"' in svg
     assert 'width="40"' in svg and 'height="40"' in svg
@@ -50,7 +50,7 @@ def test_unknown_state_falls_back_to_idle() -> None:
     assert mascot.coerce("bogus") is MascotState.IDLE
     assert mascot.coerce(None) is MascotState.IDLE
     assert mascot.coerce("deal") is MascotState.FOUND_DEAL
-    assert 'class="gb gb--idle"' in mascot.render("bogus", 40)
+    assert 'class="buddy buddy--idle"' in mascot.render("bogus", 40)
 
 
 def test_decorative_copy_is_hidden_from_screen_readers() -> None:
@@ -61,8 +61,8 @@ def test_decorative_copy_is_hidden_from_screen_readers() -> None:
 
 
 def test_live_copy_is_marked_for_the_runtime() -> None:
-    assert "data-gb-live" in mascot.render(MascotState.IDLE, 32, live=True)
-    assert "data-gb-live" not in mascot.render(MascotState.IDLE, 32)
+    assert "data-buddy-live" in mascot.render(MascotState.IDLE, 32, live=True)
+    assert "data-buddy-live" not in mascot.render(MascotState.IDLE, 32)
 
 
 def test_badge_text_is_blank_by_default_and_escaped_when_given() -> None:
@@ -75,14 +75,14 @@ def test_css_covers_every_state_and_reduced_motion() -> None:
     css = mascot.page_css()
 
     for state in MascotState:
-        assert f".gb--{state.value}" in css
+        assert f".buddy--{state.value}" in css
     assert "prefers-reduced-motion" in css
 
 
 def test_svg_asset_hides_optional_parts_and_loads_nothing() -> None:
     svg = (ASSETS / "buddy.svg").read_text(encoding="utf-8")
 
-    assert sum("gb-x" in line for line in svg.splitlines()) >= 40
+    assert sum("buddy-x" in line for line in svg.splitlines()) >= 40
     for banned in ("<script", 'href="http', "<image"):
         assert banned not in svg
 
@@ -96,7 +96,7 @@ def _decoded(uri: str) -> str:
 def test_data_uri_is_self_contained_with_light_and_dark_text_colour() -> None:
     svg = _decoded(mascot.data_uri(MascotState.FOUND_DEAL))
 
-    assert 'class="gb gb--deal"' in svg
+    assert 'class="buddy buddy--deal"' in svg
     assert 'xmlns="http://www.w3.org/2000/svg"' in svg
     used = set(re.findall(r"var\((--[a-z0-9-]+)", svg))
     defined = set(re.findall(r"(--[a-z0-9-]+)\s*:", svg))
@@ -127,21 +127,21 @@ def test_runtime_installs_the_controller_with_the_module_timings() -> None:
 
 # Every face part the drawing may hold: all friendly (owner rule, 2026-11-22).
 FRIENDLY_PARTS = {
-    "gb-brow-focus", "gb-brow-happy", "gb-brow-high", "gb-brow-neutral", "gb-brow-sad", "gb-brow-sly",
-    "gb-eyes-closed", "gb-eyes-happy", "gb-eyes-open", "gb-eyes-shock", "gb-eyes-wink",
-    "gb-mouth-line", "gb-mouth-o", "gb-mouth-omega", "gb-mouth-open", "gb-mouth-side",
-    "gb-mouth-small", "gb-mouth-smile", "gb-mouth-smirk", "gb-mouth-talk", "gb-mouth-wavy",
-    "gb-p-cap", "gb-p-ching", "gb-p-cloud", "gb-p-coindrop", "gb-p-confetti", "gb-p-fire",
-    "gb-p-glass", "gb-p-hat", "gb-p-heart", "gb-p-hi", "gb-p-party", "gb-p-plus", "gb-p-q",
-    "gb-p-seesaw", "gb-p-shock", "gb-p-sniff", "gb-p-sound", "gb-p-spark", "gb-p-sweat",
-    "gb-p-talk", "gb-p-tear", "gb-p-think", "gb-p-tumble", "gb-p-zzz",
+    "buddy-brow-focus", "buddy-brow-happy", "buddy-brow-high", "buddy-brow-neutral", "buddy-brow-sad", "buddy-brow-sly",
+    "buddy-eyes-closed", "buddy-eyes-happy", "buddy-eyes-open", "buddy-eyes-shock", "buddy-eyes-wink",
+    "buddy-mouth-line", "buddy-mouth-o", "buddy-mouth-omega", "buddy-mouth-open", "buddy-mouth-side",
+    "buddy-mouth-small", "buddy-mouth-smile", "buddy-mouth-smirk", "buddy-mouth-talk", "buddy-mouth-wavy",
+    "buddy-p-cap", "buddy-p-ching", "buddy-p-cloud", "buddy-p-coindrop", "buddy-p-confetti", "buddy-p-fire",
+    "buddy-p-glass", "buddy-p-hat", "buddy-p-heart", "buddy-p-hi", "buddy-p-party", "buddy-p-plus", "buddy-p-q",
+    "buddy-p-seesaw", "buddy-p-shock", "buddy-p-sniff", "buddy-p-sound", "buddy-p-spark", "buddy-p-sweat",
+    "buddy-p-talk", "buddy-p-tear", "buddy-p-think", "buddy-p-tumble", "buddy-p-zzz",
 }
-PART = re.compile(r"gb-(?:eyes|brow|mouth|p)-[a-z]+")
+PART = re.compile(r"buddy-(?:eyes|brow|mouth|p)-[a-z]+")
 
 
 def _shown_parts(state: str) -> str:
     css = mascot.page_css()
-    rule = re.search(rf"^\.gb--{state}\s+:is\(([^)]*)\)", css, re.MULTILINE)
+    rule = re.search(rf"^\.buddy--{state}\s+:is\(([^)]*)\)", css, re.MULTILINE)
     assert rule, state
     return rule.group(1)
 
@@ -163,14 +163,14 @@ def test_the_drawing_and_css_hold_only_friendly_parts() -> None:
 
 def test_idle_rests_with_a_soft_smile() -> None:
     assert set(PART.findall(_shown_parts("idle"))) == {
-        "gb-brow-neutral", "gb-eyes-open", "gb-mouth-smile",
+        "buddy-brow-neutral", "buddy-eyes-open", "buddy-mouth-smile",
     }
-    assert ".gb--idle .gb-leg-r" not in mascot.page_css()  # no impatient hoof tap
+    assert ".buddy--idle .buddy-leg-r" not in mascot.page_css()  # no impatient hoof tap
 
 
 def test_over_budget_is_a_kind_oh() -> None:
     shown = _shown_parts("overbudget")
-    assert "gb-eyes-shock" in shown and "gb-mouth-o" in shown and "gb-p-sweat" in shown
+    assert "buddy-eyes-shock" in shown and "buddy-mouth-o" in shown and "buddy-p-sweat" in shown
     assert mascot.LABELS[MascotState.OVER_BUDGET] == "Buddy is surprised by the price"
 
 
@@ -206,10 +206,21 @@ def test_feed_passes_only_known_state_names_and_a_safe_badge() -> None:
 
 
 def test_only_a_live_data_uri_is_marked_for_the_runtime() -> None:
-    assert "data-gb-live" in _decoded(mascot.data_uri(MascotState.THINKING, live=True))
-    assert "data-gb-live" not in _decoded(mascot.data_uri(MascotState.THINKING))
+    assert "data-buddy-live" in _decoded(mascot.data_uri(MascotState.THINKING, live=True))
+    assert "data-buddy-live" not in _decoded(mascot.data_uri(MascotState.THINKING))
 
 
 def test_data_uri_falls_back_to_idle_and_carries_the_badge() -> None:
-    assert 'class="gb gb--idle"' in _decoded(mascot.data_uri("nope"))
+    assert 'class="buddy buddy--idle"' in _decoded(mascot.data_uri("nope"))
     assert "+€31</text>" in _decoded(mascot.data_uri(MascotState.SAVED, badge="+€31"))
+
+
+def test_mascot_drawing_and_css_use_the_buddy_prefix_and_no_gb_prefix() -> None:
+    svg = mascot.render(MascotState.IDLE, 40)
+    css = mascot.page_css() + (ASSETS / "buddy.css").read_text()
+    script = (ASSETS / "controller.js").read_text()
+    live = mascot.runtime_html(MascotState.IDLE)
+    assert 'class="buddy buddy--idle"' in svg
+    assert ".buddy--idle" in css
+    for text in (svg, css, script, live):
+        assert not re.search(r"(?<![A-Za-z0-9])gb(c-|s-|o\b|-|\b)", text), "old gb- prefix left"

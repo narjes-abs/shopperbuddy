@@ -40,16 +40,20 @@
   min-height: 40px;
   padding: 0;
   border-radius: var(--sb-radius-pill);
-  background-size: 32px 32px;
-  background-position: center;
-  background-repeat: no-repeat;
-  font-size: 0;
-  color: transparent;
+  justify-content: center;
+  background: var(--sb-soft);
+  border: 1px solid var(--sb-line);
+  color: var(--sb-accent);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
 }
-.st-key-home-settings button * { opacity: 0; }
+.st-key-home-settings button > div { justify-content: center; }
+.st-key-home-settings button p { margin: 0; font-size: 18px; font-weight: 700; line-height: 1; }
+.sb-home .sb-greeting { color: var(--sb-accent); font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
 .st-key-home-header { margin-bottom: calc(-1 * var(--sb-space-lg)); }
 .sb-home { padding-top: 0; }
-.sb-home .gb { margin-top: 0; }
+.sb-home .buddy { margin-top: 0; }
 /* The chip row sits just above the ask bar, one line that scrolls sideways. */
 .st-key-home-chips {
   position: fixed;
@@ -74,7 +78,20 @@
   .st-key-home-chips button p { white-space: normal; line-height: 1.25; }
 }
 /* The fixed chip rows (two lines) must not cover the last recent-chat row when the page scrolls. */
-[data-testid="stMainBlockContainer"]:has(.st-key-home-chips) { padding-top: 2.5rem; padding-bottom: calc(var(--sb-bar-h) + 6px); }
+/* At phone width the page content scrolls in a box that ends above the chip rows, so no card is ever drawn under them. */
+:root { --sb-chips-h: 124px; }
+@media (max-width: 480px) {
+  [data-testid="stMainBlockContainer"]:has(.st-key-home-chips) {
+    box-sizing: border-box;
+    max-height: calc(100dvh - var(--sb-bar-h) - var(--sb-chips-h));
+    overflow-y: auto;
+    padding-bottom: var(--sb-space-lg);
+  }
+}
+[data-testid="stMainBlockContainer"]:has(.st-key-home-chips) { padding-top: 2.5rem; }
+@media (min-width: 481px) {
+  [data-testid="stMainBlockContainer"]:has(.st-key-home-chips) { padding-bottom: calc(var(--sb-bar-h) + 6px); }
+}
 .st-key-home-chips button {
   min-height: 34px;
   padding: 0 10px;
@@ -107,7 +124,7 @@
 
 /* A shorter phone screen: a smaller Buddy and tighter spacing keep the first rows above the fixed chips. */
 @media (max-height: 900px) {
-  .sb-home .gb { width: 80px; height: 80px; }
+  .sb-home .buddy { width: 80px; height: 80px; }
   .sb-home { gap: var(--sb-space-sm); padding-top: var(--sb-space-md); padding-bottom: var(--sb-space-sm); }
 }
 
@@ -125,5 +142,44 @@
   font-weight: 600;
   white-space: nowrap;
 }
-[data-testid="stPopoverBody"] .stButton button[kind="primary"] { font-weight: 600; }
-[data-testid="stPopoverBody"] [data-testid="stCaptionContainer"] { margin: -4px 0 var(--sb-space-sm); }
+/* The chosen mode (the primary button) shows an accent border and fill, so it reads as current. */
+[data-testid="stPopoverBody"] .stButton button[kind="primary"] {
+  font-weight: 700;
+  border: 2px solid var(--sb-accent);
+  background: var(--sb-soft);
+  color: var(--sb-fg);
+}
+[data-testid="stPopoverBody"] [data-testid="stCaptionContainer"] { margin: -10px 0 0; }
+
+/* Product page (UX 10): the title sits level with the Back arrow; the breakdown reads as plain rows. */
+.st-key-sb-header-row .sb-header.sb-header--page { padding: 0 !important; min-height: 36px; margin: 0; }
+.sb-breakdown td { border: 0; border-bottom: 1px solid var(--sb-line); }
+.sb-breakdown td:last-child { text-align: right; white-space: nowrap; }
+.sb-pp-head { margin-top: var(--sb-space-md); }
+.sb-pp-head + div .sb-card { margin-bottom: var(--sb-space-sm); }
+.sb-card { margin-bottom: var(--sb-space-sm); }
+.sb-offers { margin-bottom: var(--sb-space-md); }
+.sb-benefit__name { font-size: 14px; }
+.sb-benefit + div [data-testid="stButton"] { margin-top: 4px; }
+
+/* Ask Buddy button on the product page (MVP 18): the icon comes from the mascot module. */
+.st-key-ask-buddy-box [data-testid="stElementContainer"]:has(style) { display: none; }
+.st-key-ask-buddy-box { margin-top: var(--sb-space-sm); }
+.st-key-ask-buddy button,
+.st-key-ask-buddy button:hover,
+.st-key-ask-buddy button:focus-visible {
+  background-size: 32px 32px;
+  background-position: var(--sb-space-md) center;
+  background-repeat: no-repeat;
+}
+.st-key-ask-buddy button {
+  padding-left: calc(var(--sb-space-md) + 32px + var(--sb-space-sm));
+  min-height: 48px;
+}
+
+/* Streamlit adds a hidden anchor link after a heading; it takes width and pulls centred text off centre. */
+.sb-home h1 [data-testid="stHeaderActionElements"] { display: none; }
+/* "Add in Settings" under a discount row keeps a gap from the row's rule. */
+[class*="st-key-benefit-add-"] { margin-top: var(--sb-space-sm); }
+/* Streamlit's markdown block pulls its bottom edge up 16px; room below a last card or button in a reply. */
+[data-testid="stChatMessage"]:has(.sb-card, [data-testid="stButton"]) { padding-bottom: var(--sb-space-lg); }

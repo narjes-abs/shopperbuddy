@@ -77,16 +77,36 @@ class ConversationIndex:
         )
         return conn
 
-    def touch(self, conversation_id: str, first_message: str, now: datetime) -> None:
-        """Start of a turn: a new row with the title, or a newer `updated_at`."""
+    def touch(
+        self,
+        conversation_id: str,
+        first_message: str,
+        now: datetime,
+        about: dict[str, str] | None = None,
+    ) -> None:
+        """Start of a turn: a new row with the title (and `about`), or a newer `updated_at`.
+
+        `about` counts on the first message only: an existing row keeps the one it started with.
+        """
         moment = stamp(now)
         with closing(self._connect()) as conn, conn:
             conn.execute(
-                "INSERT INTO conversations (id, title, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?) "
+                "INSERT INTO conversations (id, title, created_at, updated_at, about) "
+                "VALUES (?, ?, ?, ?, ?) "
                 "ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at",
-                (conversation_id, title_of(first_message), moment, moment),
+                (conversation_id, title_of(first_message), moment, moment, json.dumps(about) if about else None),
             )
+
+    def exists(self, conversation_id: str) -> bool:
+        with closing(self._connect()) as conn:
+            return conn.execute("SELECT 1 FROM conversations WHERE id = ?", (conversation_id,)).fetchone() is not None
+
+    def about_of(self, conversation_id: str) -> dict[str, str] | None:
+        """The item the conversation started with, `{kind, id, name}`, or None."""
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT about FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+        about: dict[str, str] | None = json.loads(row[0]) if row and row[0] else None
+        return about
 
     def set_last_result(self, conversation_id: str, result: dict[str, str]) -> None:
         with closing(self._connect()) as conn, conn:

@@ -85,9 +85,10 @@ def test_history_survives_a_restart_on_the_same_threads_file(tmp_path: Path) -> 
             {"role": "assistant", "text": REPLY, "card": None},
         ],
         "pending_question": None,
+        "about": None,
     }
     assert unknown.status_code == 200
-    assert unknown.json() == {"conversation_id": "nobody", "messages": [], "pending_question": None}
+    assert unknown.json() == {"conversation_id": "nobody", "messages": [], "pending_question": None, "about": None}
 
 
 def test_bad_conversation_id_and_blank_text_are_rejected(tmp_path: Path) -> None:
@@ -348,7 +349,7 @@ def test_product_detail_fresh_benefits_and_product(tmp_path: Path) -> None:
         "icon": "🎧",
         "tint": 1,
     }
-    assert body["prompts"] == []
+    assert [p["id"] for p in body["prompts"]] == ["alternatives"]  # UX 11; this client has answered its benefits
     by_id = {b["id"]: b for b in body["benefits"]}
     assert by_id["audiohub-blackweek"] == {
         "id": "audiohub-blackweek",

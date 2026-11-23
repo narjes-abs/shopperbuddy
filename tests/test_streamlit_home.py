@@ -48,3 +48,33 @@ def test_with_the_suggestions_call_failing_there_is_no_chip_and_no_exception(
     assert chip_labels(at) == []
     assert "What are you shopping for today?" in page_text(at)
     assert [b.key for b in at.button if b.key == "home-settings"] == ["home-settings"]
+
+
+def test_phone_home_scroll_area_ends_above_the_fixed_chip_rows() -> None:
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / "clients" / "streamlit" / "header.css").read_text()
+    rule = css.split('stMainBlockContainer"]:has(.st-key-home-chips) {', 1)[1].split("}", 1)[0]
+    assert "max-height: calc(100dvh - var(--sb-bar-h) - var(--sb-chips-h));" in rule
+    assert "overflow-y: auto;" in rule and "--sb-chips-h:" in css
+
+
+def test_phone_home_scroll_box_is_not_given_the_bar_height_as_bottom_padding_again() -> None:
+    """The bar-height padding is for wide screens; at phone width the box already ends above the chips,
+    so the same padding would leave an empty band below the last card."""
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / "clients" / "streamlit" / "header.css").read_text()
+    wide = css.split("@media (min-width: 481px) {", 1)[1].split("\n}", 1)[0]
+    assert "padding-bottom: calc(var(--sb-bar-h) + 6px)" in wide
+    outside = css.replace(wide, "")
+    assert "padding-bottom: calc(var(--sb-bar-h) + 6px)" not in outside
+
+
+def test_home_heading_hides_streamlits_anchor_link_so_the_text_stays_centred() -> None:
+    """The invisible anchor after the heading text takes width and pulls the last line off centre."""
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / "clients" / "streamlit" / "header.css").read_text()
+    rule = css.split('.sb-home h1 [data-testid="stHeaderActionElements"] {', 1)[1].split("}", 1)[0]
+    assert "display: none;" in rule

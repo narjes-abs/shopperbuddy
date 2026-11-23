@@ -81,49 +81,41 @@ def next_best_html(card: dict[str, Any]) -> str:
 
 
 def compare_tile_html(item: dict[str, Any], currency: str) -> str:
-    product = item["product"]
-    warn = ["Over budget"] if item["over_budget"] else []
-    best = item["best_fit"]
-    badge = '<span class="sb-best">Best fit</span>' if best else ""
-    return (
-        f'<div class="sb-tile{" sb-tile--best" if best else ""}">'
-        f"{badge}"
-        f'<div class="sb-thumb sb-thumb--{int(product["tint"])}">{escape(product["icon"])}</div>'
-        f"<div><b>{escape(product['name'])}</b></div>"
-        f"<div>{chips_html([c for c in item['chips'] if c not in warn], warn)}</div>"
-        f'<div class="sb-total" style="font-size:20px">'
-        f"{escape(money(item['total_cost'], currency))}</div>"
-        "</div>"
-    )
+    from product_card import from_compare_item, product_card_html  # product_card imports this module
+
+    return product_card_html(from_compare_item(item, currency))
 
 
 def _safe_url(url: str) -> bool:
     return url.startswith(("https://", "http://"))
 
 
-def render_deal(card: dict[str, Any], key: str) -> None:
-    from dialogs import details_dialog  # dialogs imports this module's helpers
+def open_product(product_id: str) -> None:
+    """Go to the product page, remembering the conversation to come back to."""
+    params = {"view": "product", "p": product_id, "from": "chat"}
+    if conversation := st.query_params.get("c"):
+        params["c"] = conversation
+    st.query_params.from_dict(params)
+    st.rerun()
 
+
+def render_deal(card: dict[str, Any], key: str) -> None:
     st.markdown(deal_card_html(card), unsafe_allow_html=True)
     best = card["best"]
     if _safe_url(best["url"]):
         st.link_button(f"Go to {best['shop']}", best["url"], width="stretch")
     if st.button("How is this calculated? ›", key=f"{key}-how"):
-        details_dialog(card)
+        open_product(card["product"]["id"])
     st.markdown(next_best_html(card), unsafe_allow_html=True)
 
 
 def render_compare(card: dict[str, Any], key: str) -> None:
-    from dialogs import details_dialog  # dialogs imports this module's helpers
-
     items = card["items"]
     for start in range(0, len(items), 2):
         for offset, (column, item) in enumerate(zip(st.columns(2), items[start : start + 2])):
             column.markdown(compare_tile_html(item, card["currency"]), unsafe_allow_html=True)
             if column.button("Details ›", key=f"{key}-details-{start + offset}"):
-                details_dialog(item)
-    if card.get("sample"):
-        st.markdown('<div class="sb-next">Prices from the sample catalog</div>', unsafe_allow_html=True)
+                open_product(item["product"]["id"])
 
 
 def render_question(card: dict[str, Any], key: str, active: bool) -> dict[str, Any] | None:
@@ -132,6 +124,8 @@ def render_question(card: dict[str, Any], key: str, active: bool) -> dict[str, A
     Returns the clicked choice, if any. `key` must be unique on the page.
     """
     st.markdown(escape(card["text"]))
+    if card.get("assumed"):  # a memory question says what it assumed (MVP 09)
+        st.markdown(f'<div class="sb-meta">I assumed: {escape(str(card["assumed"]))}</div>', unsafe_allow_html=True)
     if not active:
         return None
     for index, choice in enumerate(card["choices"]):
@@ -147,6 +141,10 @@ def render_card(card: dict[str, Any], key: str, active: bool = False) -> dict[st
         render_deal(card, key)
     elif card["type"] == "compare":
         render_compare(card, key)
+    elif card["type"] == "offer":
+        from trend_page import facts_html  # late: trend_page imports this module
+
+        st.markdown(facts_html(card, compact=True), unsafe_allow_html=True)
     elif card["type"] == "question":
         return render_question(card, key, active)
     return None

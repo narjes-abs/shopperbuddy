@@ -68,8 +68,8 @@ html, body, .stApp, [data-testid="stAppViewContainer"] {
 h1, h2, h3 { font-family: var(--sb-font-heading); }
 
 /* Buddy: inline copies; the drawing and its states live in clients/streamlit/mascot/ */
-.sb-home .gb { margin: var(--sb-space-xl) auto var(--sb-space-sm); }
-.sb-header .gb { flex: none; }
+.sb-home .buddy { margin: var(--sb-space-xl) auto var(--sb-space-sm); }
+.sb-header .buddy { flex: none; }
 
 .sb-home {
   display: flex;
@@ -173,6 +173,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   text-transform: uppercase;
   color: var(--sb-muted);
 }
+.sb-section--trends { padding-bottom: var(--sb-space-md); }
 :is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button { display: block; text-align: left; }
 :is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button > div,
 :is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button > div > span { width: 100%; justify-content: flex-start; }
@@ -240,6 +241,45 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
 .sb-thumb--2 { background: var(--sb-tint-2); }
 .sb-thumb--3 { background: var(--sb-tint-3); }
 .sb-thumb--4 { background: var(--sb-tint-4); }
+.sb-tile { min-width: 0; align-content: start; }
+/* Streamlit stacks columns under 640px; the compare grid stays two across at phone width. */
+[data-testid="stHorizontalBlock"]:has(.sb-tile) { flex-wrap: nowrap; gap: var(--sb-space-sm); }
+[data-testid="stHorizontalBlock"]:has(.sb-tile) > [data-testid="stColumn"] {
+  min-width: 0;
+  width: calc(50% - var(--sb-space-sm) / 2);
+  flex: 1 1 0;
+}
+.sb-pc-title {
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.5em;
+}
+.sb-pc-chips .sb-chip {
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  padding: 2px 8px;
+}
+.sb-tile .sb-meta { font-size: 11px; line-height: 1.3; }
+.sb-pc-chips { display: flex; flex-wrap: wrap; gap: 4px; min-height: 24px; align-content: flex-start; }
+.sb-note {
+  font-size: 12px;
+  color: var(--sb-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-pc-amount { display: flex; flex-direction: column; min-height: 3em; justify-content: flex-end; }
+.sb-pc-amount .sb-total { font-size: 20px; line-height: 1.2; }
+.sb-pc-label { font-size: 11px; color: var(--sb-muted); }
 .sb-best {
   position: absolute;
   top: 6px;
@@ -251,6 +291,44 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   background: var(--sb-accent);
   color: var(--sb-accent-fg);
 }
+
+/* A tile without a note keeps the note's height, so the amount rows line up across a row. */
+.sb-pc-chips + .sb-pc-amount { margin-top: 22px; }
+
+.sb-pp-head { display: flex; align-items: center; gap: var(--sb-space-md); margin-bottom: var(--sb-space-sm); }
+.sb-pp-head .sb-thumb { width: 64px; height: 64px; flex: none; font-size: 30px; }
+.sb-pp-name { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.sb-offers { display: grid; gap: var(--sb-space-sm); }
+.sb-offer {
+  display: grid;
+  gap: 2px;
+  padding: var(--sb-space-sm) var(--sb-space-md);
+  background: var(--sb-surface);
+  border: 1px solid var(--sb-line);
+  border-radius: 12px;
+}
+.sb-offer--best { border-color: var(--sb-accent); }
+.sb-offer__main { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sb-space-sm); }
+.sb-offer__shop { font-weight: 700; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.sb-offer__total { font-weight: 700; white-space: nowrap; }
+.sb-benefit {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sb-space-sm);
+  padding: var(--sb-space-sm) 0;
+  border-bottom: 1px solid var(--sb-line);
+}
+.sb-benefit__name { font-weight: 600; min-width: 0; }
+.sb-mark {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: var(--sb-radius-pill);
+  background: var(--sb-soft);
+  color: var(--sb-fg);
+  text-align: right;
+}
+.sb-mark--ok, .sb-mark--best { background: var(--sb-accent); color: var(--sb-accent-fg); font-weight: 700; }
 
 .sb-next {
   font-size: 12px;

@@ -1,4 +1,4 @@
-"""Details and Settings dialogs. Bodies are plain functions; `st.dialog` only wraps them.
+"""Settings dialog and the breakdown table. Bodies are plain functions; `st.dialog` only wraps them.
 
 Catalog text is untrusted: everything put into HTML goes through html.escape.
 """
@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 import streamlit as st
 from api_client import API_DOWN, ApiClient
-from cards_view import day_month, money, weekday
+from cards_view import money
 
 
 def signed_money(amount: str, currency: str) -> str:
@@ -31,44 +31,6 @@ def breakdown_html(lines: list[dict[str, Any]], currency: str, total: str) -> st
     return f'<table class="sb-breakdown">{rows}</table>'
 
 
-def details_html(card: dict[str, Any], reason: str | None) -> str:
-    best = card["best"]
-    currency = card["currency"]
-    parts = [
-        f'<div class="sb-card__label">{escape(card["product"]["name"])}</div>',
-        f'<div class="sb-total">{escape(money(best["total_cost"], currency))}</div>',
-        f'<div class="sb-meta">{escape(best["shop"])} · arrives {weekday(best["arrives_on"])}</div>',
-        breakdown_html(card["breakdown"], currency, best["total_cost"]),
-    ]
-    if reason:
-        parts.append(f"<div><b>Why it fits</b></div><div>{escape(reason)}</div>")
-    others = [
-        f"<div>{escape(o['shop'])} {escape(money(o['total_cost'], currency))}, "
-        f"arrives {weekday(o['arrives_on'])}</div>"
-        for o in card["others"]
-    ]
-    if others:
-        parts.append("<div><b>Other shops</b></div>" + "".join(others))
-    source = "Prices from the sample catalog, found" if card.get("sample") else "Prices found"
-    parts.append(f'<div class="sb-next">{source} {day_month(best["found_on"])}</div>')
-    return "".join(parts)
-
-
-def render_details(card_or_item: dict[str, Any]) -> None:
-    """A deal card, or a compare item (which carries its deal and a reason)."""
-    card = card_or_item.get("deal", card_or_item)
-    reason = card_or_item.get("reason") if "deal" in card_or_item else None
-    st.markdown(details_html(card, reason), unsafe_allow_html=True)
-    url = card["best"]["url"]
-    if url.startswith(("https://", "http://")):
-        st.link_button(f"Go to {card['best']['shop']}", url, width="stretch")
-
-
-@st.dialog("Details")
-def details_dialog(card_or_item: dict[str, Any]) -> None:
-    render_details(card_or_item)
-
-
 def save_profile(client: ApiClient, **fields: Any) -> bool:
     """Save settings; on a dropped connection show the friendly error and return False."""
     try:
@@ -85,6 +47,9 @@ def render_settings(client: ApiClient, model_kind: str = "") -> None:
     profile = client.get_profile()
     benefits = {b["id"]: b for b in profile["available_benefits"]}
     held = [i for i in profile["held_benefit_ids"] if i in benefits]
+    name = st.text_input(
+        "Your name", value=profile.get("display_name") or "", max_chars=40, key="settings-name"
+    )
     st.markdown("**Remembered discounts**")
     if not held:
         st.caption("None yet.")
@@ -104,13 +69,54 @@ def render_settings(client: ApiClient, model_kind: str = "") -> None:
         if benefit_id not in held
         and st.checkbox(benefit["name"], key=f"settings-add-{benefit_id}")
     ]
+    if st.button("Show intro again", key="settings-intro"):
+        if save_profile(client, onboarding_seen=False):
+            st.rerun()
     st.caption(f"Country · currency: {profile['country']} · {profile['currency']} (sample catalog)")
     if st.button("Save", key="settings-save", type="primary"):
         chosen = held + added
         # Holding a discount answers the quick question; saving none leaves the answer as it was.
         answered = {"benefits_answered": True} if chosen else {}
-        if save_profile(client, held_benefit_ids=chosen, **answered):
+        if save_profile(client, held_benefit_ids=chosen, display_name=name.strip(), **answered):
             st.rerun()
+    render_model_section(client)
+
+
+def render_model_section(client: ApiClient) -> None:
+    """Developer-only: shown when the API says the panel is on. Only labels are shown."""
+    models = client.models()
+    if models is None:
+        return
+    st.divider()
+    st.markdown("**Model (developer)**")
+    active = models["active"]
+    st.caption(f"Active: {active['label']}")
+    by_label = {c["label"]: c["id"] for c in models["choices"]}
+    labels = list(by_label)
+    index = labels.index(active["label"]) if active["label"] in labels else 0
+    # A new key after each check makes the radio start again at the active model.
+    radio_key = f"settings-model-{st.session_state.get('settings-model-round', 0)}"
+    picked = st.radio("Model", labels, index=index, key=radio_key, label_visibility="collapsed")
+    note = st.session_state.pop("settings-model-note", None)
+    if st.button("Check and switch", key="settings-model-switch"):
+        try:
+            with st.spinner("Checking the model…"):
+                status, result = client.switch_model(by_label[picked])
+        except httpx.HTTPError:
+            st.error(API_DOWN)
+            return
+        if status == 200:
+            note = ("success", f"Switched to {result['active']['label']}.")
+        else:
+            note = ("error", f"Not switched: {result['reason']}.")
+        st.session_state["settings-model-note"] = note
+        st.session_state["settings-model-round"] = st.session_state.get("settings-model-round", 0) + 1
+        try:
+            st.rerun(scope="fragment")  # inside the dialog: keep it open
+        except st.errors.StreamlitAPIException:
+            st.rerun()  # not in a fragment (the body run on its own)
+    if note:
+        (st.success if note[0] == "success" else st.error)(note[1])
 
 
 @st.dialog("Settings")

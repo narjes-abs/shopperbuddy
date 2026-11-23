@@ -144,9 +144,9 @@ test('stop clears every timer', (t) => {
 
 test('only an avatar image marked live is repainted', () => {
   const prefix = 'data:image/svg+xml;utf8,';
-  const svg = (live) => '<svg class="gb gb--thinking"' + (live ? ' data-gb-live=""' : '') + '><text class="gb-plus-text"></text></svg>';
+  const svg = (live) => '<svg class="buddy buddy--thinking"' + (live ? ' data-buddy-live=""' : '') + '><text class="buddy-plus-text"></text></svg>';
   const live = restyleImage(prefix + encodeURIComponent(svg(true)), 'deal', '+€5');
-  assert.match(decodeURIComponent(live), /class="gb gb--deal"/);
+  assert.match(decodeURIComponent(live), /class="buddy buddy--deal"/);
   assert.match(decodeURIComponent(live), />\+€5</);
   const old = prefix + encodeURIComponent(svg(false));
   assert.strictEqual(restyleImage(old, 'deal', ''), null);

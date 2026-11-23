@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, tool
 from langgraph.types import interrupt
 
@@ -38,6 +39,7 @@ GOAL_TOOLS: dict[str, tuple[str, ...]] = {
         "get_price_history",
         "get_deals",
         "get_shop_benefits",
+        "get_trend",
         "compute_total_cost",
         "save_deal",
         "recall",
@@ -86,6 +88,7 @@ def make_tools(
     default_metrics: Mapping[str, Sequence[str]] = MappingProxyType({}),
     tools_enabled: Mapping[str, bool] = MappingProxyType({}),
     memory_store: MemoryStore | None = None,
+    trend_card: Callable[[str], dict[str, Any] | None] = lambda card_id: None,
 ) -> list[BaseTool]:
     """The tools. The profile is read at call time, so changes apply at once.
 
@@ -197,6 +200,15 @@ def make_tools(
         rows = benefit_rows(catalog.shop_benefits, sellers)
         return json.dumps({"type": "benefits", "product_id": product_id, "benefits": rows})
 
+    @tool("get_trend")
+    def get_trend_tool(id: str) -> str:
+        """Read one outside offer by its id: what its source gave. Nothing is computed here."""
+        card = trend_card(id)
+        if card is None:
+            return json.dumps(NOT_FOUND)
+        keys = ("id", "title", "amount", "amount_label", "currency", "shop", "found_on", "ends_on", "reasons", "source", "sample")
+        return json.dumps({"type": "offer", **{k: card.get(k) for k in keys}})
+
     @tool("compute_total_cost")
     def compute_total_cost_tool(product_id: str) -> str:
         """Compute the lowest total cost for one product id (the pricing module does the math)."""
@@ -278,7 +290,9 @@ def make_tools(
         return json.dumps({"type": "memories", "items": rows})
 
     @tool("remember")
-    def remember_tool(scope: str, text: str, confidence: float, subject: str = "") -> str:
+    def remember_tool(
+        scope: str, text: str, confidence: float, config: RunnableConfig, subject: str = ""
+    ) -> str:
         """Remember one short fact about the shopper for later conversations. `scope`: profile
         (brands to avoid, benefits held), category (metrics that matter for it) or product (the
         short list or choice); `subject` is the category or product id (empty for profile);
@@ -290,9 +304,15 @@ def make_tools(
         try:
             if not 0.0 <= confidence <= 1.0:
                 raise ValueError(f"confidence must be 0..1, got {confidence}")
-            if should_ask(confidence, profile_store.load().assumption_level):
+            # A resume runs this tool again from the top: the level of the turn that asked is
+            # passed back in `configurable`, so changing the level meanwhile cannot drop the answer.
+            level = config.get("configurable", {}).get("assumption_level")
+            if level is None:
+                level = profile_store.load().assumption_level
+            if should_ask(confidence, level):
                 # Too unsure for the shopper's level: one quick question, nothing is written.
-                chosen = interrupt(memory_question(catalog, scope, subject, text, confidence))
+                question = {**memory_question(catalog, scope, subject, text, confidence), "level": level}
+                chosen = interrupt(question)
                 if chosen not in ("profile", "category", "product"):
                     return json.dumps({"type": "skipped"})
                 scope, subject = rescope(catalog, scope, subject, chosen)
@@ -326,6 +346,7 @@ def make_tools(
         get_offers_tool,
         get_deals_tool,
         get_shop_benefits_tool,
+        get_trend_tool,
         compute_total_cost_tool,
         deal_search_tool,
         search_products_tool,

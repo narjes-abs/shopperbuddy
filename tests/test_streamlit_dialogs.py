@@ -6,9 +6,8 @@ import httpx
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from dialogs import breakdown_html, details_html
+from dialogs import breakdown_html
 from test_streamlit_app import ask_sony, button_labels, click, page_text, run_app
-from test_streamlit_cards import deal
 
 
 def deal_page(api_url: str, monkeypatch: pytest.MonkeyPatch) -> AppTest:
@@ -22,17 +21,18 @@ def chat_page(api_url: str, monkeypatch: pytest.MonkeyPatch) -> AppTest:
     return at.chat_input[0].set_value("hello").run()
 
 
-def test_how_is_it_calculated_opens_details_with_breakdown(
+def test_how_is_it_calculated_opens_the_product_page_with_the_breakdown(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = click(deal_page(api_url, monkeypatch), "How is this calculated? ›")
     assert not at.exception
     text = page_text(at)
+    assert at.query_params["view"] == "product"
     for line in ("Price at AudioHub", "Shipping", "€268.99"):
         assert line in text
 
 
-def test_details_on_first_compare_item_shows_why_it_fits(
+def test_details_on_a_compare_tile_opens_that_products_page(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = run_app(api_url, monkeypatch)
@@ -40,8 +40,7 @@ def test_details_on_first_compare_item_shows_why_it_fits(
     assert button_labels(at).count("Details ›") == 4
     at = click(at, "Details ›")
     assert not at.exception
-    text = page_text(at)
-    assert "Why it fits" in text and "Best battery life in this list" in text
+    assert at.query_params["view"] == "product" and "How the total is made" in page_text(at)
 
 
 def test_settings_in_the_menu_opens_dialog_with_benefits_and_no_slider(
@@ -111,23 +110,6 @@ def test_breakdown_html_signs_amounts_and_escapes() -> None:
     assert html.endswith("<tr><td>Total cost</td><td>-€10.00</td></tr></table>")
 
 
-def test_details_footer_says_sample_catalog_only_for_a_sample_card() -> None:
-    assert "Prices from the sample catalog, found 20 Nov" in details_html(deal(), None)
-    html = details_html({**deal(), "sample": False}, None)
-    assert "sample" not in html
-    assert "Prices found 20 Nov" in html
-
-
-def test_details_html_lists_other_shops_escaped_and_found_date() -> None:
-    card = deal()
-    card["others"] = [dict(card["runner_up"], shop="<i>x</i>")]
-    html = details_html(card, None)
-    assert "&lt;i&gt;x&lt;/i&gt;" in html and "<i>x</i>" not in html
-    assert "Prices from the sample catalog, found 20 Nov" in html
-    assert "Why it fits" not in html
-    assert "Why it fits" in details_html(card, "<u>r</u>") and "<u>r</u>" not in details_html(card, "<u>r</u>")
-
-
 def _api_down(self: object, **fields: object) -> dict[str, object]:
     raise httpx.ConnectError("API is down")
 
@@ -151,3 +133,58 @@ def test_forget_with_the_api_down_shows_the_friendly_error(
     at = click(at, "Forget Student discount")
     assert not at.exception
     assert any("scripts/dev.sh" in e.value for e in at.error)
+
+
+# --- Model (developer) section, UX 24 ---
+
+
+def all_text(at: AppTest) -> str:
+    """Markdown, captions and the success and error boxes."""
+    parts = [*at.markdown, *at.caption, *at.success, *at.error]
+    return " ".join(str(p.value) for p in parts)
+
+
+def model_radio(at: AppTest):  # type: ignore[no-untyped-def]
+    return next(r for r in at.radio if r.label == "Model")
+
+
+def test_panel_off_settings_has_no_model_section(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at = settings_app(api_url, monkeypatch)
+    assert "Model (developer)" not in all_text(at)
+    assert "Check and switch" not in button_labels(at)
+
+
+def test_panel_on_settings_shows_active_model_and_one_option_per_choice(
+    panel_api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at = settings_app(panel_api_url, monkeypatch)
+    assert not at.exception
+    text = all_text(at)
+    assert "Model (developer)" in text and "Active: Start model" in text
+    radio = model_radio(at)
+    assert list(radio.options) == ["Start model", "Passing model", "Failing model"]
+    assert radio.value == "Start model"
+
+
+def test_check_and_switch_to_the_passing_model_switches(
+    panel_api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at = settings_app(panel_api_url, monkeypatch)
+    model_radio(at).set_value("Passing model")
+    at = click(at, "Check and switch")
+    assert "Switched to Passing model." in all_text(at)
+    assert "Active: Passing model" in all_text(at)
+    assert httpx.get(f"{panel_api_url}/health").json()["model_id"] == "pass-model"
+
+
+def test_failed_check_says_why_and_keeps_the_active_model(
+    panel_api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at = settings_app(panel_api_url, monkeypatch)
+    model_radio(at).set_value("Failing model")
+    at = click(at, "Check and switch")
+    assert "Not switched: no_tool_call." in all_text(at)
+    assert model_radio(at).value == "Start model"
+    assert httpx.get(f"{panel_api_url}/models").json()["active"]["id"] == "start-model"

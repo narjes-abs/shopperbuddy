@@ -1,110 +1,110 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="gb gb--idle" viewBox="0 0 100 100" role="img" aria-label="Buddy is waiting">
-  <ellipse class="gb-shadow" cx="50" cy="95" rx="30" ry="3.6"/>
-  <g class="gb-x gb-p-fire">
-    <path class="gb-burst" stroke="#ffd43b" stroke-width="2.4" stroke-linecap="round" d="M14 6 L21 6 M12.8 8.8 L17.8 13.8 M10 10 L10 17 M7.2 8.8 L2.2 13.8 M6 6 L-1 6 M7.2 3.2 L2.2 -1.8 M10 2 L10 -5 M12.8 3.2 L17.8 -1.8"/>
-    <path class="gb-burst gb-b2" stroke="#ff6fae" stroke-width="2.4" stroke-linecap="round" d="M94 -2 L101 -2 M92.8 .8 L97.8 5.8 M90 2 L90 9 M87.2 .8 L82.2 5.8 M86 -2 L79 -2 M87.2 -4.8 L82.2 -9.8 M90 -6 L90 -13 M92.8 -4.8 L97.8 -9.8"/>
+<svg xmlns="http://www.w3.org/2000/svg" class="buddy buddy--idle" viewBox="0 0 100 100" role="img" aria-label="Buddy is waiting">
+  <ellipse class="buddy-shadow" cx="50" cy="95" rx="30" ry="3.6"/>
+  <g class="buddy-x buddy-p-fire">
+    <path class="buddy-burst" stroke="#ffd43b" stroke-width="2.4" stroke-linecap="round" d="M14 6 L21 6 M12.8 8.8 L17.8 13.8 M10 10 L10 17 M7.2 8.8 L2.2 13.8 M6 6 L-1 6 M7.2 3.2 L2.2 -1.8 M10 2 L10 -5 M12.8 3.2 L17.8 -1.8"/>
+    <path class="buddy-burst buddy-b2" stroke="#ff6fae" stroke-width="2.4" stroke-linecap="round" d="M94 -2 L101 -2 M92.8 .8 L97.8 5.8 M90 2 L90 9 M87.2 .8 L82.2 5.8 M86 -2 L79 -2 M87.2 -4.8 L82.2 -9.8 M90 -6 L90 -13 M92.8 -4.8 L97.8 -9.8"/>
   </g>
-  <g class="gb-x gb-p-tumble"><g class="gb-weed"><circle cx="12" cy="86" r="7" fill="none" stroke="#b8925a" stroke-width="2"/><path d="M6 83 Q12 91 18 84 M8 90 Q12 80 17 89 M7 86 H17" fill="none" stroke="#b8925a" stroke-width="1.4"/></g></g>
+  <g class="buddy-x buddy-p-tumble"><g class="buddy-weed"><circle cx="12" cy="86" r="7" fill="none" stroke="#b8925a" stroke-width="2"/><path d="M6 83 Q12 91 18 84 M8 90 Q12 80 17 89 M7 86 H17" fill="none" stroke="#b8925a" stroke-width="1.4"/></g></g>
 
-  <g class="gb-rig">
-    <path class="gb-tail gbs-line" d="M88 60 q8 -1 7 -8 q-1 -5 -6 -1"/>
-    <rect class="gb-leg-l gbc-ear gbo" x="25" y="78" width="12" height="12" rx="5"/>
-    <rect class="gb-leg-r gbc-ear gbo" x="63" y="78" width="12" height="12" rx="5"/>
-    <g class="gb-ear-l"><path class="gbc-ear gbo" d="M26 36 Q24 16 28 13 Q36 16 45 29 Z"/><path class="gbc-earin" d="M30 30 Q29 21 31 19 Q36 22 40 28 Z"/></g>
-    <g class="gb-ear-r"><path class="gbc-ear gbo" d="M74 36 Q76 16 72 13 Q64 16 55 29 Z"/><path class="gbc-earin" d="M70 30 Q71 21 69 19 Q64 22 60 28 Z"/></g>
-    <rect class="gb-body gbc-body gbo" x="10" y="26" width="80" height="58" rx="30"/>
-    <ellipse class="gbc-white" cx="27" cy="38" rx="6" ry="3" opacity=".55" transform="rotate(-30 27 38)"/>
-    <rect class="gb-slot gbc-line" x="41" y="30" width="18" height="4.4" rx="2.2"/>
-    <g class="gb-snout"><ellipse class="gbc-snout gbo" cx="50" cy="66" rx="11" ry="7.4"/><ellipse class="gbc-line" cx="46.5" cy="66.4" rx="1.8" ry="2.6"/><ellipse class="gbc-line" cx="53.5" cy="66.4" rx="1.8" ry="2.6"/></g>
-    <g class="gb-earring"><circle class="gbs-gold" cx="77" cy="26.5" r="1.9"/><path class="gbc-gold gbs-gold" stroke-width=".8" d="M77 28.6 L80 31 V36.5 H74 V31 Z"/></g>
-    <g class="gb-blush"><ellipse class="gbc-blush" cx="20" cy="63" rx="5.5" ry="3.2"/><ellipse class="gbc-blush" cx="80" cy="63" rx="5.5" ry="3.2"/></g>
-    <g class="gb-x gb-blush-strong"><ellipse class="gbc-blush" cx="20" cy="63" rx="6" ry="3.4"/><ellipse class="gbc-blush" cx="80" cy="63" rx="6" ry="3.4"/></g>
+  <g class="buddy-rig">
+    <path class="buddy-tail buddy-s-line" d="M88 60 q8 -1 7 -8 q-1 -5 -6 -1"/>
+    <rect class="buddy-leg-l buddy-c-ear buddy-o" x="25" y="78" width="12" height="12" rx="5"/>
+    <rect class="buddy-leg-r buddy-c-ear buddy-o" x="63" y="78" width="12" height="12" rx="5"/>
+    <g class="buddy-ear-l"><path class="buddy-c-ear buddy-o" d="M26 36 Q24 16 28 13 Q36 16 45 29 Z"/><path class="buddy-c-earin" d="M30 30 Q29 21 31 19 Q36 22 40 28 Z"/></g>
+    <g class="buddy-ear-r"><path class="buddy-c-ear buddy-o" d="M74 36 Q76 16 72 13 Q64 16 55 29 Z"/><path class="buddy-c-earin" d="M70 30 Q71 21 69 19 Q64 22 60 28 Z"/></g>
+    <rect class="buddy-body buddy-c-body buddy-o" x="10" y="26" width="80" height="58" rx="30"/>
+    <ellipse class="buddy-c-white" cx="27" cy="38" rx="6" ry="3" opacity=".55" transform="rotate(-30 27 38)"/>
+    <rect class="buddy-slot buddy-c-line" x="41" y="30" width="18" height="4.4" rx="2.2"/>
+    <g class="buddy-snout"><ellipse class="buddy-c-snout buddy-o" cx="50" cy="66" rx="11" ry="7.4"/><ellipse class="buddy-c-line" cx="46.5" cy="66.4" rx="1.8" ry="2.6"/><ellipse class="buddy-c-line" cx="53.5" cy="66.4" rx="1.8" ry="2.6"/></g>
+    <g class="buddy-earring"><circle class="buddy-s-gold" cx="77" cy="26.5" r="1.9"/><path class="buddy-c-gold buddy-s-gold" stroke-width=".8" d="M77 28.6 L80 31 V36.5 H74 V31 Z"/></g>
+    <g class="buddy-blush"><ellipse class="buddy-c-blush" cx="20" cy="63" rx="5.5" ry="3.2"/><ellipse class="buddy-c-blush" cx="80" cy="63" rx="5.5" ry="3.2"/></g>
+    <g class="buddy-x buddy-blush-strong"><ellipse class="buddy-c-blush" cx="20" cy="63" rx="6" ry="3.4"/><ellipse class="buddy-c-blush" cx="80" cy="63" rx="6" ry="3.4"/></g>
 
     <!-- eyes -->
-    <g class="gb-x gb-eyes-open"><g class="gb-blink"><g class="gb-look">
-      <ellipse class="gbc-ink" cx="34" cy="52" rx="6" ry="7.4"/><ellipse class="gbc-ink" cx="66" cy="52" rx="6" ry="7.4"/>
-      <circle class="gbc-white" cx="31.8" cy="49" r="2.6"/><circle class="gbc-white" cx="63.8" cy="49" r="2.6"/>
-      <circle class="gbc-white" cx="36.4" cy="55.4" r="1.2"/><circle class="gbc-white" cx="68.4" cy="55.4" r="1.2"/>
+    <g class="buddy-x buddy-eyes-open"><g class="buddy-blink"><g class="buddy-look">
+      <ellipse class="buddy-c-ink" cx="34" cy="52" rx="6" ry="7.4"/><ellipse class="buddy-c-ink" cx="66" cy="52" rx="6" ry="7.4"/>
+      <circle class="buddy-c-white" cx="31.8" cy="49" r="2.6"/><circle class="buddy-c-white" cx="63.8" cy="49" r="2.6"/>
+      <circle class="buddy-c-white" cx="36.4" cy="55.4" r="1.2"/><circle class="buddy-c-white" cx="68.4" cy="55.4" r="1.2"/>
     </g></g></g>
-    <path class="gb-x gb-eyes-happy gbs-ink" stroke-width="2.6" d="M28.5 52 Q34 45.5 39.5 52 M60.5 52 Q66 45.5 71.5 52"/>
-    <g class="gb-x gb-eyes-shock">
-      <ellipse class="gbc-white" cx="34" cy="51" rx="7" ry="8" stroke="var(--gb-ink)" stroke-width="2"/><ellipse class="gbc-white" cx="66" cy="51" rx="7" ry="8" stroke="var(--gb-ink)" stroke-width="2"/>
-      <circle class="gbc-ink" cx="34" cy="51.5" r="2.3"/><circle class="gbc-ink" cx="66" cy="51.5" r="2.3"/>
+    <path class="buddy-x buddy-eyes-happy buddy-s-ink" stroke-width="2.6" d="M28.5 52 Q34 45.5 39.5 52 M60.5 52 Q66 45.5 71.5 52"/>
+    <g class="buddy-x buddy-eyes-shock">
+      <ellipse class="buddy-c-white" cx="34" cy="51" rx="7" ry="8" stroke="var(--buddy-ink)" stroke-width="2"/><ellipse class="buddy-c-white" cx="66" cy="51" rx="7" ry="8" stroke="var(--buddy-ink)" stroke-width="2"/>
+      <circle class="buddy-c-ink" cx="34" cy="51.5" r="2.3"/><circle class="buddy-c-ink" cx="66" cy="51.5" r="2.3"/>
     </g>
-    <path class="gb-x gb-eyes-closed gbs-ink" stroke-width="2.4" d="M28.5 51 Q34 56 39.5 51 M60.5 51 Q66 56 71.5 51"/>
-    <g class="gb-x gb-eyes-wink">
-      <g class="gb-blink"><ellipse class="gbc-ink" cx="34" cy="52" rx="6" ry="7.4"/><circle class="gbc-white" cx="31.8" cy="49" r="2.6"/><circle class="gbc-white" cx="36.4" cy="55.4" r="1.2"/></g>
-      <path class="gbs-ink" stroke-width="2.6" d="M60.5 52.5 Q66 48 71.5 52.5"/>
+    <path class="buddy-x buddy-eyes-closed buddy-s-ink" stroke-width="2.4" d="M28.5 51 Q34 56 39.5 51 M60.5 51 Q66 56 71.5 51"/>
+    <g class="buddy-x buddy-eyes-wink">
+      <g class="buddy-blink"><ellipse class="buddy-c-ink" cx="34" cy="52" rx="6" ry="7.4"/><circle class="buddy-c-white" cx="31.8" cy="49" r="2.6"/><circle class="buddy-c-white" cx="36.4" cy="55.4" r="1.2"/></g>
+      <path class="buddy-s-ink" stroke-width="2.6" d="M60.5 52.5 Q66 48 71.5 52.5"/>
     </g>
 
     <!-- brows (tiny, high) -->
-    <path class="gb-x gb-brow-neutral gbs-ink" d="M29 40.5 L35 40 M65 40 L71 40.5"/>
-    <path class="gb-x gb-brow-focus gbs-ink" d="M29 42 L35 42.6 M71 42 L65 42.6"/>
-    <path class="gb-x gb-brow-high gbs-ink" d="M28 37 L34 35.4 M66 35.4 L72 37"/>
-    <path class="gb-x gb-brow-sly gbs-ink" d="M28 38 L34 35.8 M65 41.5 H71"/>
-    <path class="gb-x gb-brow-sad gbs-ink" d="M28 40.5 L34 38 M72 40.5 L66 38"/>
-    <path class="gb-x gb-brow-happy gbs-ink" d="M29 39 L35 38.2 M65 38.2 L71 39"/>
+    <path class="buddy-x buddy-brow-neutral buddy-s-ink" d="M29 40.5 L35 40 M65 40 L71 40.5"/>
+    <path class="buddy-x buddy-brow-focus buddy-s-ink" d="M29 42 L35 42.6 M71 42 L65 42.6"/>
+    <path class="buddy-x buddy-brow-high buddy-s-ink" d="M28 37 L34 35.4 M66 35.4 L72 37"/>
+    <path class="buddy-x buddy-brow-sly buddy-s-ink" d="M28 38 L34 35.8 M65 41.5 H71"/>
+    <path class="buddy-x buddy-brow-sad buddy-s-ink" d="M28 40.5 L34 38 M72 40.5 L66 38"/>
+    <path class="buddy-x buddy-brow-happy buddy-s-ink" d="M29 39 L35 38.2 M65 38.2 L71 39"/>
 
     <!-- mouths (small, under the snout) -->
-    <path class="gb-x gb-mouth-smile gbs-ink" stroke-width="1.9" d="M46.5 78.2 Q50 81.8 53.5 78.2"/>
-    <path class="gb-x gb-mouth-line gbs-ink" stroke-width="1.9" d="M47.5 79 H52.5"/>
-    <path class="gb-x gb-mouth-side gbs-ink" stroke-width="1.9" d="M48 79.5 Q51 80 54 78"/>
-    <path class="gb-x gb-mouth-omega gbs-ink" stroke-width="1.9" d="M44 78.5 q3 3 6 0 q3 3 6 0"/>
-    <g class="gb-x gb-mouth-open"><path class="gbc-ink" d="M44.5 77 Q50 86 55.5 77 Z"/><path class="gbc-blush" d="M47 80.6 Q50 79 53 80.6 Q51.8 83 50 83 Q48.2 83 47 80.6Z"/></g>
-    <ellipse class="gb-x gb-mouth-o gbc-ink" cx="50" cy="80" rx="2.6" ry="3.2"/>
-    <ellipse class="gb-x gb-mouth-talk gbc-ink" cx="50" cy="79.5" rx="3.4" ry="2.4"/>
-    <path class="gb-x gb-mouth-smirk gbs-ink" stroke-width="1.9" d="M46 79 Q51 81 55 77"/>
-    <path class="gb-x gb-mouth-wavy gbs-ink" stroke-width="1.9" d="M44 80 q2 -2 4 0 q2 2 4 0 q2 -2 4 0"/>
-    <circle class="gb-x gb-mouth-small gbc-ink" cx="50" cy="79" r="1.8"/>
+    <path class="buddy-x buddy-mouth-smile buddy-s-ink" stroke-width="1.9" d="M46.5 78.2 Q50 81.8 53.5 78.2"/>
+    <path class="buddy-x buddy-mouth-line buddy-s-ink" stroke-width="1.9" d="M47.5 79 H52.5"/>
+    <path class="buddy-x buddy-mouth-side buddy-s-ink" stroke-width="1.9" d="M48 79.5 Q51 80 54 78"/>
+    <path class="buddy-x buddy-mouth-omega buddy-s-ink" stroke-width="1.9" d="M44 78.5 q3 3 6 0 q3 3 6 0"/>
+    <g class="buddy-x buddy-mouth-open"><path class="buddy-c-ink" d="M44.5 77 Q50 86 55.5 77 Z"/><path class="buddy-c-blush" d="M47 80.6 Q50 79 53 80.6 Q51.8 83 50 83 Q48.2 83 47 80.6Z"/></g>
+    <ellipse class="buddy-x buddy-mouth-o buddy-c-ink" cx="50" cy="80" rx="2.6" ry="3.2"/>
+    <ellipse class="buddy-x buddy-mouth-talk buddy-c-ink" cx="50" cy="79.5" rx="3.4" ry="2.4"/>
+    <path class="buddy-x buddy-mouth-smirk buddy-s-ink" stroke-width="1.9" d="M46 79 Q51 81 55 77"/>
+    <path class="buddy-x buddy-mouth-wavy buddy-s-ink" stroke-width="1.9" d="M44 80 q2 -2 4 0 q2 2 4 0 q2 -2 4 0"/>
+    <circle class="buddy-x buddy-mouth-small buddy-c-ink" cx="50" cy="79" r="1.8"/>
 
     <!-- props that move with the body -->
-    <g class="gb-x gb-p-cap"><path class="gbc-lilac" d="M30 31 Q44 14 64 24 Q76 28 86 12 Q82 30 70 31 Z"/><path d="M30 31 Q50 25 70 31" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><g class="gb-pom"><circle class="gbc-white" cx="87" cy="11" r="4"/></g></g>
-    <g class="gb-x gb-p-party"><g class="gb-hatp"><path class="gbc-pink" d="M39 29 L51 -2 L62 28 Z"/><path d="M43 20 L59 20 M46.5 11 L56 11" stroke="#ffd43b" stroke-width="3" stroke-linecap="round"/><circle class="gbc-gold" cx="51" cy="-3" r="3.6"/></g></g>
-    <g class="gb-x gb-p-hat"><path d="M28 30 Q50 13 72 30 Z" fill="#c99b6a"/><path d="M22 31 Q50 25 78 31 Q50 35 22 31 Z" fill="#a87a4c"/><rect class="gbc-gold" x="36" y="25" width="28" height="3" rx="1.5"/></g>
-    <g class="gb-x gb-p-glass"><circle cx="62" cy="62" r="11" fill="#dff7ff" fill-opacity=".35" stroke="#2a3b35" stroke-width="3.2"/><path d="M56 56 Q58 54 61 54" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M70 70 L80 82" stroke="#8a5a2b" stroke-width="5.5" stroke-linecap="round"/></g>
-    <g class="gb-x gb-p-sweat"><g class="gb-drop"><path class="gbc-sky" d="M83 30 Q89 38 86 42 Q83 45 80 42 Q77 38 83 30Z"/></g></g>
-    <g class="gb-x gb-p-tear"><path class="gbc-sky" d="M30 60 Q33 65 31.5 67 Q30 68.4 28.5 67 Q27 65 30 60Z"/></g>
+    <g class="buddy-x buddy-p-cap"><path class="buddy-c-lilac" d="M30 31 Q44 14 64 24 Q76 28 86 12 Q82 30 70 31 Z"/><path d="M30 31 Q50 25 70 31" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><g class="buddy-pom"><circle class="buddy-c-white" cx="87" cy="11" r="4"/></g></g>
+    <g class="buddy-x buddy-p-party"><g class="buddy-hatp"><path class="buddy-c-pink" d="M39 29 L51 -2 L62 28 Z"/><path d="M43 20 L59 20 M46.5 11 L56 11" stroke="#ffd43b" stroke-width="3" stroke-linecap="round"/><circle class="buddy-c-gold" cx="51" cy="-3" r="3.6"/></g></g>
+    <g class="buddy-x buddy-p-hat"><path d="M28 30 Q50 13 72 30 Z" fill="#c99b6a"/><path d="M22 31 Q50 25 78 31 Q50 35 22 31 Z" fill="#a87a4c"/><rect class="buddy-c-gold" x="36" y="25" width="28" height="3" rx="1.5"/></g>
+    <g class="buddy-x buddy-p-glass"><circle cx="62" cy="62" r="11" fill="#dff7ff" fill-opacity=".35" stroke="#2a3b35" stroke-width="3.2"/><path d="M56 56 Q58 54 61 54" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M70 70 L80 82" stroke="#8a5a2b" stroke-width="5.5" stroke-linecap="round"/></g>
+    <g class="buddy-x buddy-p-sweat"><g class="buddy-drop"><path class="buddy-c-sky" d="M83 30 Q89 38 86 42 Q83 45 80 42 Q77 38 83 30Z"/></g></g>
+    <g class="buddy-x buddy-p-tear"><path class="buddy-c-sky" d="M30 60 Q33 65 31.5 67 Q30 68.4 28.5 67 Q27 65 30 60Z"/></g>
   </g>
 
   <!-- props above and around -->
-  <g class="gb-x gb-p-spark">
-    <g class="gb-sparkle"><path class="gbc-gold" transform="translate(90 20)" d="M0 -9 L2.3 -2.3 L9 0 L2.3 2.3 L0 9 L-2.3 2.3 L-9 0 L-2.3 -2.3Z"/></g>
-    <g class="gb-sparkle2"><path class="gbc-gold" transform="translate(97 35) scale(.5)" d="M0 -9 L2.3 -2.3 L9 0 L2.3 2.3 L0 9 L-2.3 2.3 L-9 0 L-2.3 -2.3Z"/></g>
+  <g class="buddy-x buddy-p-spark">
+    <g class="buddy-sparkle"><path class="buddy-c-gold" transform="translate(90 20)" d="M0 -9 L2.3 -2.3 L9 0 L2.3 2.3 L0 9 L-2.3 2.3 L-9 0 L-2.3 -2.3Z"/></g>
+    <g class="buddy-sparkle2"><path class="buddy-c-gold" transform="translate(97 35) scale(.5)" d="M0 -9 L2.3 -2.3 L9 0 L2.3 2.3 L0 9 L-2.3 2.3 L-9 0 L-2.3 -2.3Z"/></g>
   </g>
-  <g class="gb-x gb-p-hi"><path class="gbs-prop" d="M-2 4 V16 M-2 10 H5 M5 4 V16 M10 8 V16 M10 4.5 V5"/></g>
-  <g class="gb-x gb-p-heart"><path class="gbc-pink" d="M82 3 c-2 -3 -6 -1 -4 2 l4 4 l4 -4 c2 -3 -2 -5 -4 -2Z"/></g>
-  <g class="gb-x gb-p-zzz"><path class="gb-z gbs-prop" d="M74 12 H82 L74 20 H82"/><path class="gb-z gb-z2 gbs-prop" stroke-width="2.2" d="M84 0 H90 L84 6 H90"/><path class="gb-z gb-z3 gbs-prop" stroke-width="1.8" d="M92 -10 H96 L92 -6 H96"/></g>
-  <g class="gb-x gb-p-sound"><path class="gb-arc gbs-prop" d="M14 30 q-4 6 0 12"/><path class="gb-arc gb-arc2 gbs-prop" d="M8 26 q-7 10 0 20"/><path class="gb-arc gb-arc3 gbs-prop" d="M2 22 q-10 14 0 28"/></g>
-  <g class="gb-x gb-p-think">
-    <circle class="gb-tdot gbc-lilac" cx="60" cy="20" r="2.2"/><circle class="gb-tdot gb-tdot2 gbc-lilac" cx="65" cy="12" r="3"/>
-    <g class="gb-coin-spin"><circle class="gbc-gold" cx="76" cy="-1" r="9" stroke="var(--gb-gold-dk)" stroke-width="1.2"/><circle class="gbc-gold-dk" cx="76" cy="-1" r="5.8"/><path d="M78.4 -4.2 A3.6 3.6 0 1 0 78.4 2.2 M72 -2 H76.5 M72 0 H76.5" fill="none" stroke="#fff3b0" stroke-width="1.4" stroke-linecap="round"/></g>
+  <g class="buddy-x buddy-p-hi"><path class="buddy-s-prop" d="M-2 4 V16 M-2 10 H5 M5 4 V16 M10 8 V16 M10 4.5 V5"/></g>
+  <g class="buddy-x buddy-p-heart"><path class="buddy-c-pink" d="M82 3 c-2 -3 -6 -1 -4 2 l4 4 l4 -4 c2 -3 -2 -5 -4 -2Z"/></g>
+  <g class="buddy-x buddy-p-zzz"><path class="buddy-z buddy-s-prop" d="M74 12 H82 L74 20 H82"/><path class="buddy-z buddy-z2 buddy-s-prop" stroke-width="2.2" d="M84 0 H90 L84 6 H90"/><path class="buddy-z buddy-z3 buddy-s-prop" stroke-width="1.8" d="M92 -10 H96 L92 -6 H96"/></g>
+  <g class="buddy-x buddy-p-sound"><path class="buddy-arc buddy-s-prop" d="M14 30 q-4 6 0 12"/><path class="buddy-arc buddy-arc2 buddy-s-prop" d="M8 26 q-7 10 0 20"/><path class="buddy-arc buddy-arc3 buddy-s-prop" d="M2 22 q-10 14 0 28"/></g>
+  <g class="buddy-x buddy-p-think">
+    <circle class="buddy-tdot buddy-c-lilac" cx="60" cy="20" r="2.2"/><circle class="buddy-tdot buddy-tdot2 buddy-c-lilac" cx="65" cy="12" r="3"/>
+    <g class="buddy-coin-spin"><circle class="buddy-c-gold" cx="76" cy="-1" r="9" stroke="var(--buddy-gold-dk)" stroke-width="1.2"/><circle class="buddy-c-gold-dk" cx="76" cy="-1" r="5.8"/><path d="M78.4 -4.2 A3.6 3.6 0 1 0 78.4 2.2 M72 -2 H76.5 M72 0 H76.5" fill="none" stroke="#fff3b0" stroke-width="1.4" stroke-linecap="round"/></g>
   </g>
-  <g class="gb-x gb-p-sniff"><path class="gb-sniffline gbs-prop" stroke-width="2" d="M22 62 q-4 -2 -8 0"/><path class="gb-sniffline gb-sl2 gbs-prop" stroke-width="2" d="M22 68 q-5 -2 -10 0"/><path class="gb-sniffline gb-sl3 gbs-prop" stroke-width="2" d="M22 74 q-4 -2 -8 0"/></g>
-  <g class="gb-x gb-p-talk"><path class="gb-tl gbs-prop" d="M12 72 q-5 -4 -4 -10"/><path class="gb-tl gb-tl2 gbs-prop" d="M6 76 q-8 -7 -6 -17"/></g>
-  <g class="gb-x gb-p-q"><path d="M80 4 Q80 -6 89 -6 Q98 -6 98 3 Q98 9 91 11 V15" fill="none" stroke="var(--gb-lilac)" stroke-width="4" stroke-linecap="round"/><circle class="gbc-lilac" cx="91" cy="21" r="2.6"/></g>
-  <g class="gb-x gb-p-seesaw">
-    <path class="gbc-prop" d="M46 20 L50 10 L54 20 Z"/>
-    <g class="gb-seesaw">
-      <rect class="gbc-prop" x="18" y="7" width="64" height="3.2" rx="1.6"/>
+  <g class="buddy-x buddy-p-sniff"><path class="buddy-sniffline buddy-s-prop" stroke-width="2" d="M22 62 q-4 -2 -8 0"/><path class="buddy-sniffline buddy-sl2 buddy-s-prop" stroke-width="2" d="M22 68 q-5 -2 -10 0"/><path class="buddy-sniffline buddy-sl3 buddy-s-prop" stroke-width="2" d="M22 74 q-4 -2 -8 0"/></g>
+  <g class="buddy-x buddy-p-talk"><path class="buddy-tl buddy-s-prop" d="M12 72 q-5 -4 -4 -10"/><path class="buddy-tl buddy-tl2 buddy-s-prop" d="M6 76 q-8 -7 -6 -17"/></g>
+  <g class="buddy-x buddy-p-q"><path d="M80 4 Q80 -6 89 -6 Q98 -6 98 3 Q98 9 91 11 V15" fill="none" stroke="var(--buddy-lilac)" stroke-width="4" stroke-linecap="round"/><circle class="buddy-c-lilac" cx="91" cy="21" r="2.6"/></g>
+  <g class="buddy-x buddy-p-seesaw">
+    <path class="buddy-c-prop" d="M46 20 L50 10 L54 20 Z"/>
+    <g class="buddy-seesaw">
+      <rect class="buddy-c-prop" x="18" y="7" width="64" height="3.2" rx="1.6"/>
       <path d="M22 7 V-6 L28 -11 L34 -6 V7 Z" fill="#c9f5d6" stroke="#2a7a4f" stroke-width="1.4" stroke-linejoin="round"/><circle cx="28" cy="-5" r="1.4" fill="#2a7a4f"/><path d="M25 0 H31 M25 3 H30" stroke="#2a7a4f" stroke-width="1.4"/>
       <path d="M66 7 V-6 L72 -11 L78 -6 V7 Z" fill="#ffd43b" stroke="#b8860b" stroke-width="1.4" stroke-linejoin="round"/><circle cx="72" cy="-5" r="1.4" fill="#b8860b"/><path d="M69 0 H75 M69 3 H74" stroke="#b8860b" stroke-width="1.4"/>
     </g>
   </g>
-  <g class="gb-x gb-p-shock"><path class="gbs-prop" d="M12 22 L6 16 M50 12 L50 4 M88 22 L94 16 M6 46 H-1 M94 46 H101"/></g>
-  <g class="gb-x gb-p-coindrop"><g class="gb-coin-drop"><circle class="gbc-gold" cx="50" cy="22" r="7.5" stroke="var(--gb-gold-dk)" stroke-width="1.2"/><circle class="gbc-gold-dk" cx="50" cy="22" r="4.4"/><rect class="gbc-gold" x="48.8" y="19" width="2.4" height="6"/></g></g>
-  <g class="gb-x gb-p-ching"><path d="M34 26 L28 18 M50 22 L50 12 M66 26 L72 18" fill="none" stroke="var(--gb-gold-dk)" stroke-width="2.4" stroke-linecap="round"/></g>
-  <g class="gb-x gb-p-plus"><rect class="gbc-gold" x="58" y="-8" width="40" height="16" rx="8"/><text class="gb-plus-text" x="78" y="3.6" text-anchor="middle" font-size="10.5" font-weight="800" fill="#12261b" font-family="Inter, ui-sans-serif, system-ui, sans-serif"></text></g>
-  <g class="gb-x gb-p-confetti">
-    <rect class="gb-conf" x="6" y="2" width="3.4" height="5.4" rx="1" fill="#ff6fae"/>
-    <rect class="gb-conf" x="16" y="40" width="3.4" height="5.4" rx="1" fill="#ffd43b" style="animation-delay:-.2s"/>
-    <rect class="gb-conf" x="27" y="18" width="3.4" height="5.4" rx="1" fill="#7cc8ff" style="animation-delay:-.4s"/>
-    <rect class="gb-conf" x="38" y="55" width="3.4" height="5.4" rx="1" fill="#a98bff" style="animation-delay:-.6s"/>
-    <rect class="gb-conf" x="47" y="8" width="3.4" height="5.4" rx="1" fill="#8fe070" style="animation-delay:-.8s"/>
-    <rect class="gb-conf" x="58" y="44" width="3.4" height="5.4" rx="1" fill="#ff9b5c" style="animation-delay:-1s"/>
-    <rect class="gb-conf" x="68" y="24" width="3.4" height="5.4" rx="1" fill="#ff6fae" style="animation-delay:-1.2s"/>
-    <rect class="gb-conf" x="78" y="58" width="3.4" height="5.4" rx="1" fill="#ffd43b" style="animation-delay:-1.4s"/>
-    <rect class="gb-conf" x="88" y="12" width="3.4" height="5.4" rx="1" fill="#7cc8ff" style="animation-delay:-1.6s"/>
-    <rect class="gb-conf" x="96" y="48" width="3.4" height="5.4" rx="1" fill="#a98bff" style="animation-delay:-.3s"/>
+  <g class="buddy-x buddy-p-shock"><path class="buddy-s-prop" d="M12 22 L6 16 M50 12 L50 4 M88 22 L94 16 M6 46 H-1 M94 46 H101"/></g>
+  <g class="buddy-x buddy-p-coindrop"><g class="buddy-coin-drop"><circle class="buddy-c-gold" cx="50" cy="22" r="7.5" stroke="var(--buddy-gold-dk)" stroke-width="1.2"/><circle class="buddy-c-gold-dk" cx="50" cy="22" r="4.4"/><rect class="buddy-c-gold" x="48.8" y="19" width="2.4" height="6"/></g></g>
+  <g class="buddy-x buddy-p-ching"><path d="M34 26 L28 18 M50 22 L50 12 M66 26 L72 18" fill="none" stroke="var(--buddy-gold-dk)" stroke-width="2.4" stroke-linecap="round"/></g>
+  <g class="buddy-x buddy-p-plus"><rect class="buddy-c-gold" x="58" y="-8" width="40" height="16" rx="8"/><text class="buddy-plus-text" x="78" y="3.6" text-anchor="middle" font-size="10.5" font-weight="800" fill="#12261b" font-family="Inter, ui-sans-serif, system-ui, sans-serif"></text></g>
+  <g class="buddy-x buddy-p-confetti">
+    <rect class="buddy-conf" x="6" y="2" width="3.4" height="5.4" rx="1" fill="#ff6fae"/>
+    <rect class="buddy-conf" x="16" y="40" width="3.4" height="5.4" rx="1" fill="#ffd43b" style="animation-delay:-.2s"/>
+    <rect class="buddy-conf" x="27" y="18" width="3.4" height="5.4" rx="1" fill="#7cc8ff" style="animation-delay:-.4s"/>
+    <rect class="buddy-conf" x="38" y="55" width="3.4" height="5.4" rx="1" fill="#a98bff" style="animation-delay:-.6s"/>
+    <rect class="buddy-conf" x="47" y="8" width="3.4" height="5.4" rx="1" fill="#8fe070" style="animation-delay:-.8s"/>
+    <rect class="buddy-conf" x="58" y="44" width="3.4" height="5.4" rx="1" fill="#ff9b5c" style="animation-delay:-1s"/>
+    <rect class="buddy-conf" x="68" y="24" width="3.4" height="5.4" rx="1" fill="#ff6fae" style="animation-delay:-1.2s"/>
+    <rect class="buddy-conf" x="78" y="58" width="3.4" height="5.4" rx="1" fill="#ffd43b" style="animation-delay:-1.4s"/>
+    <rect class="buddy-conf" x="88" y="12" width="3.4" height="5.4" rx="1" fill="#7cc8ff" style="animation-delay:-1.6s"/>
+    <rect class="buddy-conf" x="96" y="48" width="3.4" height="5.4" rx="1" fill="#a98bff" style="animation-delay:-.3s"/>
   </g>
-  <g class="gb-x gb-p-cloud"><path d="M70 6 a6 6 0 0 1 11 -3 a5 5 0 0 1 9 3 a4 4 0 0 1 -1 8 H72 a4 4 0 0 1 -2 -8Z" fill="#9fb3ab"/><path d="M75 17 l-1 4 M81 17 l-1 4 M87 17 l-1 4" stroke="#7cc8ff" stroke-width="1.8" stroke-linecap="round"/></g>
+  <g class="buddy-x buddy-p-cloud"><path d="M70 6 a6 6 0 0 1 11 -3 a5 5 0 0 1 9 3 a4 4 0 0 1 -1 8 H72 a4 4 0 0 1 -2 -8Z" fill="#9fb3ab"/><path d="M75 17 l-1 4 M81 17 l-1 4 M87 17 l-1 4" stroke="#7cc8ff" stroke-width="1.8" stroke-linecap="round"/></g>
 </svg>

@@ -103,6 +103,7 @@ def test_deal_goal_gives_the_agent_only_the_deal_tools(tmp_path: Path) -> None:
         "get_price_history",
         "get_deals",
         "get_shop_benefits",
+        "get_trend",
         "compute_total_cost",
         "save_deal",
         "recall",
@@ -147,7 +148,7 @@ def test_demo_model_unclear_request_gets_the_demo_asking_reply(tmp_path: Path) -
 def test_an_unknown_goal_gets_no_tools_and_goes_to_clarify(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("shopperbuddy.agent.demo_route", lambda messages, catalog: "compare")
+    monkeypatch.setattr("shopperbuddy.agent.demo_route", lambda messages, catalog, about=None: "compare")
     messages = run(tmp_path, DemoChatModel(catalog=CATALOG), "Best price for Sony WH-1000XM5")
     assert not [m for m in messages if isinstance(m, ToolMessage)]  # no tool ran
 

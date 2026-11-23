@@ -8,7 +8,7 @@ Buddy is ShopperBuddy's mascot: a cheerful deal-hunting piggy bank in the Kawaii
 
 Goal
 - Show Buddy in three places (chat avatar, header, home centre) with the state that matches what the assistant is doing, driven only by events the app already has or gains in the tickets below.
-- One SVG and one CSS file, lifted from the reference page, with one class per state (`.gb--<state>`).
+- One SVG and one CSS file, lifted from the reference page, with one class per state (`.buddy--<state>`).
 
 Non-goals
 - No new mascot design work, no extra states, no sound.
@@ -22,7 +22,7 @@ Non-goals
 
 | File | What | Source in the reference page |
 |---|---|---|
-| `clients/streamlit/mascot/buddy.svg` | The one SVG, all faces and props inside | `<template id="gb-template">` |
+| `clients/streamlit/mascot/buddy.svg` | The one SVG, all faces and props inside | `<template id="buddy-template">` |
 | `clients/streamlit/mascot/buddy.css` | Parts, state classes, key poses, keyframes, reduced motion | CSS between `BUDDY: lift everything` and `end Buddy` |
 | `clients/streamlit/mascot/controller.js` | Events in, state out (queue of one-shots, timers) | `BuddyController` in the page script |
 | `clients/streamlit/mascot/__init__.py` | The module's Python side: `MascotState`, `LABELS`, timings, `render(state, size)`, `data_uri(state)`, `runtime_html`, `feed_html` | new |
@@ -31,19 +31,19 @@ Non-goals
 
 ### Structure
 
-- Root: `<svg class="gb gb--<state>" viewBox="0 0 100 100" role="img" aria-label="...">`. Changing the state means swapping the `gb--*` class and the `aria-label`. Nothing else.
-- Always visible parts: `gb-rig` (everything that moves with the body), `gb-tail`, `gb-leg-l`, `gb-leg-r`, `gb-ear-l`, `gb-ear-r`, `gb-body`, `gb-slot`, `gb-snout`, `gb-earring`, `gb-blush`.
-- Optional parts carry `gb-x` (hidden) and are shown by the state class:
-  - eyes: `gb-eyes-open` (with `gb-look`, which moves), `gb-eyes-happy`, `gb-eyes-shock`, `gb-eyes-closed`, `gb-eyes-wink`
-  - brows: `gb-brow-neutral`, `-focus`, `-high`, `-sly`, `-sad`, `-happy`
-  - mouths: `gb-mouth-smile`, `-line`, `-side`, `-omega`, `-open`, `-o`, `-talk`, `-smirk`, `-wavy`, `-small`
-  - cheeks: `gb-blush-strong`
-  - props: `gb-p-spark`, `-hi`, `-heart`, `-zzz`, `-cap`, `-sound`, `-think`, `-glass`, `-hat`, `-sniff`, `-talk`, `-q`, `-seesaw`, `-sweat`, `-shock`, `-coindrop`, `-ching`, `-plus` (text node `gb-plus-text`), `-party`, `-confetti`, `-fire`, `-tumble`, `-cloud`, `-tear`
-- Colour utility classes inside the SVG: `gbc-*` (fill), `gbs-*` (stroke), `gbo` (outline). They read the `--gb-*` variables below.
+- Root: `<svg class="buddy buddy--<state>" viewBox="0 0 100 100" role="img" aria-label="...">`. Changing the state means swapping the `buddy--*` class and the `aria-label`. Nothing else.
+- Always visible parts: `buddy-rig` (everything that moves with the body), `buddy-tail`, `buddy-leg-l`, `buddy-leg-r`, `buddy-ear-l`, `buddy-ear-r`, `buddy-body`, `buddy-slot`, `buddy-snout`, `buddy-earring`, `buddy-blush`.
+- Optional parts carry `buddy-x` (hidden) and are shown by the state class:
+  - eyes: `buddy-eyes-open` (with `buddy-look`, which moves), `buddy-eyes-happy`, `buddy-eyes-shock`, `buddy-eyes-closed`, `buddy-eyes-wink`
+  - brows: `buddy-brow-neutral`, `-focus`, `-high`, `-sly`, `-sad`, `-happy`
+  - mouths: `buddy-mouth-smile`, `-line`, `-side`, `-omega`, `-open`, `-o`, `-talk`, `-smirk`, `-wavy`, `-small`
+  - cheeks: `buddy-blush-strong`
+  - props: `buddy-p-spark`, `-hi`, `-heart`, `-zzz`, `-cap`, `-sound`, `-think`, `-glass`, `-hat`, `-sniff`, `-talk`, `-q`, `-seesaw`, `-sweat`, `-shock`, `-coindrop`, `-ching`, `-plus` (text node `buddy-plus-text`), `-party`, `-confetti`, `-fire`, `-tumble`, `-cloud`, `-tear`
+- Colour utility classes inside the SVG: `buddy-c-*` (fill), `buddy-s-*` (stroke), `buddy-o` (outline). They read the `--buddy-*` variables below.
 
 ### Colour tokens
 
-Add a `mascot` group to `design/tokens.json` (the same values in light and dark: the pig is filled, so it reads on both). `build_theme.py` emits them as `--sb-mascot-*` variables; `buddy.css` maps `--gb-*` to them.
+Add a `mascot` group to `design/tokens.json` (the same values in light and dark: the pig is filled, so it reads on both). `build_theme.py` emits them as `--sb-mascot-*` variables; `buddy.css` maps `--buddy-*` to them.
 
 ```json
 "mascot": {
@@ -54,7 +54,7 @@ Add a `mascot` group to `design/tokens.json` (the same values in light and dark:
 }
 ```
 
-Props drawn outside the body (Z's, sound arcs, "Hi", seesaw, shock lines) use `--gb-prop`, mapped to the existing `--sb-fg`, so they follow light and dark mode.
+Props drawn outside the body (Z's, sound arcs, "Hi", seesaw, shock lines) use `--buddy-prop`, mapped to the existing `--sb-fg`, so they follow light and dark mode.
 
 ## Architecture: enum-driven module
 
@@ -73,22 +73,22 @@ Looping states hold until the next event. One-shot states queue and play to the 
 
 | # | State | Class | Trigger (exact) | Plays | aria-label |
 |---|---|---|---|---|---|
-| 1 | Greet | `gb--greet` | `render_home()` runs: empty `history`, nothing typed. Also after Sleep on any input. | One-shot 2.4 s → Idle | Buddy says hi |
-| 2 | Idle | `gb--idle` | `done`; end of the one-shot queue; page load with history | Loop | Buddy is waiting |
-| 3 | Sleep | `gb--sleep` | 60 s in Idle with no input (client timer, gap 4) | Loop | Buddy is asleep |
-| 4 | Listening | `gb--listening` | Typing in the chat input (gap 4); starter button or question choice clicked (`PENDING_KEY` set) | Loop | Buddy is listening |
-| 5 | Thinking | `gb--thinking` | `client.send()` called, no event yet | Loop; after 1.2 s → Searching | Buddy is thinking |
-| 6 | Searching | `gb--searching` | `status` event `{"phase": "searching"}` (gap 1); until then: 1.2 s after send with no event | Loop | Buddy is searching the shops |
-| 7 | Talking | `gb--talking` | `token` event | Loop | Buddy is answering |
-| 8 | Asking | `gb--asking` | `result` with `type: "question"` | Loop; holds after `done` until a choice is clicked | Buddy has a question |
-| 9 | Comparing | `gb--comparing` | `result` with `type: "compare"` | One-shot 3.6 s | Buddy is comparing options |
-| 10 | Over budget | `gb--overbudget` | Same compare card has an item with `over_budget: true` | One-shot 1.8 s, after Comparing | Buddy is surprised by the price |
-| 11 | Found a deal | `gb--deal` | `result` with `type: "deal"` | One-shot 2.2 s | Buddy found a deal |
-| 12 | Saved total | `gb--saved` | Deal card `saving` > 0 (gap 3); the badge text is `+` and the rounded `saving` | One-shot 2.6 s, after Found a deal | Buddy is proud of your saving |
-| 13 | Celebrate | `gb--celebrate` | Deal card `big_saving: true` (gap 3) | One-shot 3.2 s, after Saved total | Buddy is celebrating a big saving |
-| 14 | Oops | `gb--oops` | `error` event; API down (`httpx.HTTPError` in `main()`, `STREAM_BROKE` in `reply_tokens()`); `result` with `type: "none"` (gap 2) | Loop; holds after `done` until the next send | Buddy could not find it |
+| 1 | Greet | `buddy--greet` | `render_home()` runs: empty `history`, nothing typed. Also after Sleep on any input. | One-shot 2.4 s → Idle | Buddy says hi |
+| 2 | Idle | `buddy--idle` | `done`; end of the one-shot queue; page load with history | Loop | Buddy is waiting |
+| 3 | Sleep | `buddy--sleep` | 60 s in Idle with no input (client timer, gap 4) | Loop | Buddy is asleep |
+| 4 | Listening | `buddy--listening` | Typing in the chat input (gap 4); starter button or question choice clicked (`PENDING_KEY` set) | Loop | Buddy is listening |
+| 5 | Thinking | `buddy--thinking` | `client.send()` called, no event yet | Loop; after 1.2 s → Searching | Buddy is thinking |
+| 6 | Searching | `buddy--searching` | `status` event `{"phase": "searching"}` (gap 1); until then: 1.2 s after send with no event | Loop | Buddy is searching the shops |
+| 7 | Talking | `buddy--talking` | `token` event | Loop | Buddy is answering |
+| 8 | Asking | `buddy--asking` | `result` with `type: "question"` | Loop; holds after `done` until a choice is clicked | Buddy has a question |
+| 9 | Comparing | `buddy--comparing` | `result` with `type: "compare"` | One-shot 3.6 s | Buddy is comparing options |
+| 10 | Over budget | `buddy--overbudget` | Same compare card has an item with `over_budget: true` | One-shot 1.8 s, after Comparing | Buddy is surprised by the price |
+| 11 | Found a deal | `buddy--deal` | `result` with `type: "deal"` | One-shot 2.2 s | Buddy found a deal |
+| 12 | Saved total | `buddy--saved` | Deal card `saving` > 0 (gap 3); the badge text is `+` and the rounded `saving` | One-shot 2.6 s, after Found a deal | Buddy is proud of your saving |
+| 13 | Celebrate | `buddy--celebrate` | Deal card `big_saving: true` (gap 3) | One-shot 3.2 s, after Saved total | Buddy is celebrating a big saving |
+| 14 | Oops | `buddy--oops` | `error` event; API down (`httpx.HTTPError` in `main()`, `STREAM_BROKE` in `reply_tokens()`); `result` with `type: "none"` (gap 2) | Loop; holds after `done` until the next send | Buddy could not find it |
 
-Faces (owner rule after the first live run): every state is friendly. Opening the app always plays Greet once (home or a reopened conversation), then the friendly Idle: relaxed brows, open shiny eyes, a soft smile (`gb-mouth-smile`), slow breathing. Over budget is surprised but kind (wide eyes, a small "oh", a sweat drop). Comparing is thoughtful.
+Faces (owner rule after the first live run): every state is friendly. Opening the app always plays Greet once (home or a reopened conversation), then the friendly Idle: relaxed brows, open shiny eyes, a soft smile (`buddy-mouth-smile`), slow breathing. Over budget is surprised but kind (wide eyes, a small "oh", a sweat drop). Comparing is thoughtful.
 
 Timing constants (config, not magic numbers in code): `SEARCH_AFTER_MS = 1200`, `SLEEP_AFTER_MS = 60000`.
 
@@ -112,7 +112,7 @@ Timing constants (config, not magic numbers in code): `SEARCH_AFTER_MS = 1200`, 
 
 ## 6. Reduced motion and accessibility
 
-- `@media (prefers-reduced-motion: reduce)` turns off every `.gb` animation. Each state has a static key pose (face, props and a still transform such as the raised hoof in Greet or the deflated body in Oops), so all 14 states stay tell-apart-able without motion. Check: the reference page with reduced motion on.
+- `@media (prefers-reduced-motion: reduce)` turns off every `.buddy` animation. Each state has a static key pose (face, props and a still transform such as the raised hoof in Greet or the deflated body in Oops), so all 14 states stay tell-apart-able without motion. Check: the reference page with reduced motion on.
 - The root SVG has `role="img"` and the per-state `aria-label` from the table in section 3. Decorative copies (older chat avatars, the duplicate header copy when a labelled one is on screen) use `aria-hidden="true"` and no label.
 - The page runtime also writes the label into a polite live region (`aria-live="polite"`) only when the state changes, so screen readers hear "Buddy found a deal" once, not on every token.
 - No information is carried by the mascot alone: every state matches text or a card that is already on screen.
@@ -124,16 +124,16 @@ Each line can be checked by a command or a test. Commands run from the repo root
 1. `uv run pytest -q` and `uv run mypy` pass (the flow's verify commands).
 2. `test -f clients/streamlit/mascot/buddy.svg && test -f clients/streamlit/mascot/buddy.css && test -f clients/streamlit/mascot/controller.js` exits 0.
 3. A test asserts `mascot.STATES` equals the 14 ids in section 3, in order, and `LABELS` has one non-empty label per id.
-4. A test asserts that for every state `render(state, 40)` contains `class="gb gb--<state>"`, `role="img"` and that state's `aria-label`, and that an unknown state falls back to IDLE.
-5. A test asserts every `gb--<state>` in `STATES` appears in `buddy.css` at least once, and `buddy.css` contains `prefers-reduced-motion`.
-6. `grep -c "gb-x" clients/streamlit/mascot/buddy.svg` is at least 40 (every optional part is hidden by default), and the SVG contains no `<script`, `href="http` or `<image`.
+4. A test asserts that for every state `render(state, 40)` contains `class="buddy buddy--<state>"`, `role="img"` and that state's `aria-label`, and that an unknown state falls back to IDLE.
+5. A test asserts every `buddy--<state>` in `STATES` appears in `buddy.css` at least once, and `buddy.css` contains `prefers-reduced-motion`.
+6. `grep -c "buddy-x" clients/streamlit/mascot/buddy.svg` is at least 40 (every optional part is hidden by default), and the SVG contains no `<script`, `href="http` or `<image`.
 7. A test in `test_build_theme.py` asserts the generated `theme.css` defines `--sb-mascot-body` and `--sb-mascot-ink`, and the generator stays deterministic (two runs give identical output).
 8. A test in `test_deals.py` asserts a deal card with a runner-up carries `saving` equal to runner-up total minus best total as a two-decimal string, `"0.00"` without a runner-up, and `big_saving` true at exactly 15 % and at €50.
 9. A test in `test_api.py` asserts a tool result `{"type": "none", ...}` is streamed as `event: result` with `type` `none`, and that `GET /conversations/{id}` history still has no `none` card.
 10. A test in `test_api.py` asserts a turn whose assistant message calls a tool emits `event: status` with `{"phase": "searching"}` once, before that turn's first `result`.
 11. A test in `test_api_client.py` asserts `reply_tokens()` skips an unknown event kind (for example `status`) and keeps yielding later tokens, and still stops at `done`.
 12. A test (JS run with `node --test`, or Python with the controller logic ported) asserts the controller: `send` → Thinking; no event for 1.2 s → Searching; `result` compare with an over-budget item → Comparing then Over budget; `result` deal with `saving` > 0 and `big_saving` → Found a deal, Saved total, Celebrate; a `token` arriving during the queue shows Talking only after the queue ends; `done` → Idle; `error` → Oops right away; 60 s idle → Sleep.
-13. A test in `test_streamlit_app.py` (Streamlit `AppTest`) asserts the home screen HTML contains `gb--greet`, and after a reply the assistant avatar is a `data:image/svg+xml` URI.
+13. A test in `test_streamlit_app.py` (Streamlit `AppTest`) asserts the home screen HTML contains `buddy--greet`, and after a reply the assistant avatar is a `data:image/svg+xml` URI.
 14. `docs/adr/0003-sse-stream-format.md` mentions the `status` event and the `none` result type (`grep -n "status" docs/adr/0003-sse-stream-format.md` and `grep -n '"none"' docs/adr/0003-sse-stream-format.md` both print a line).
 
 ## 8. Tickets

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -27,6 +28,50 @@ class ModelChoice:
     id: str
     label: str
     backend: Backend
+
+
+@dataclass(frozen=True)
+class TrendSource:
+    """One `[[trends.sources]]` entry. `terms_ok` and `images_ok` are the owner's choice and
+    stay false until set."""
+
+    id: str
+    kind: str  # "feed" or "page"
+    url: str
+    country: str
+    trust: Decimal
+    terms_ok: bool = False
+    images_ok: bool = False
+    link_hosts: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class TrendSettings:
+    """The trend picker's numbers (`[trends]`); every field has a default in code."""
+
+    min_saving_amount: Decimal = Decimal("10.00")
+    min_saving_share: Decimal = Decimal("0.05")
+    weight_saving: Decimal = Decimal("0.60")
+    weight_time: Decimal = Decimal("0.25")
+    weight_featured: Decimal = Decimal("0.15")
+    floor: Decimal = Decimal("0.30")
+    max_cards: int = 6
+    max_per_category: int = 2
+    household_categories: tuple[str, ...] = ()
+    refresh: str = "off"  # "background", "manual" or "off"
+    refresh_hours: int = 8
+    refresh_timeout_s: float = 120.0
+    keep_per_set: int = 24
+    user_agent: str = "ShopperBuddy/0.1 (+https://example.com/shopperbuddy)"
+    min_interval_s: float = 2.0
+    timeout_s: float = 10.0
+    max_body_bytes: int = 1048576
+    max_fetches_per_run: int = 60
+    body_ttl_hours: int = 6  # a feed or page body is reused this long (UX 17b)
+    robots_ttl_hours: int = 24
+    failures_per_run: int = 3  # failed fetches from one source that skip it for the rest of the run
+    failed_runs_to_pause: int = 3  # failed runs in a row that pause a source
+    sources: tuple[TrendSource, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -55,6 +100,7 @@ class Settings:
     # Metric ids Discovery judges a category by when the need names none (see `[discovery]`).
     default_metrics: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     tools_enabled: Mapping[str, bool] = field(default_factory=dict)
+    trends: TrendSettings = field(default_factory=TrendSettings)
 
 
 def _default_metrics(table: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
@@ -107,6 +153,104 @@ def _pricing_number(
     if not number.is_finite() or number < 0 or (maximum is not None and number > maximum):
         raise ValueError(message)
     return number
+
+
+_SOURCE_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")  # live:{id}:{10 hex} must fit the 96-character card id
+
+
+def _sources(raw: Any) -> tuple[TrendSource, ...]:
+    if not isinstance(raw, list):
+        raise ValueError("[[trends.sources]] (trends.sources) must be a list of tables")
+    found: list[TrendSource] = []
+    for entry in raw:
+        name = f"[[trends.sources]] (trends.sources) {entry.get('id', '?') if isinstance(entry, dict) else '?'}"
+        if not isinstance(entry, dict):
+            raise ValueError(f"{name} must be a table")
+        for key in ("id", "url", "country", "trust"):
+            if key not in entry:
+                raise ValueError(f"{name} is missing {key}")
+        if not isinstance(entry["id"], str) or not _SOURCE_ID.fullmatch(entry["id"]):
+            raise ValueError(f"{name}: id must be 1 to 80 letters, digits, - or _")  # it is part of a card id
+        if entry.get("kind") not in ("feed", "page"):
+            raise ValueError(f'{name}: kind must be "feed" or "page"')
+        for flag in ("terms_ok", "images_ok"):
+            if not isinstance(entry.get(flag, False), bool):
+                raise ValueError(f"{name}: {flag} must be true or false")
+        hosts = entry.get("link_hosts", [])
+        if not isinstance(hosts, list) or not all(isinstance(h, str) for h in hosts):
+            raise ValueError(f"{name}: link_hosts must be a list of text")
+        try:
+            trust = Decimal(str(entry["trust"]))
+        except InvalidOperation:
+            raise ValueError(f"{name}: trust must be a number from 0 to 1") from None
+        if not trust.is_finite() or not 0 <= trust <= 1:
+            raise ValueError(f"{name}: trust must be a number from 0 to 1")
+        found.append(TrendSource(
+            str(entry["id"]), entry["kind"], str(entry["url"]), str(entry["country"]), trust,
+            entry.get("terms_ok", False), entry.get("images_ok", False), tuple(hosts),
+        ))
+    return tuple(found)
+
+
+def _trends(table: Mapping[str, Any]) -> TrendSettings:
+    defaults = TrendSettings()
+
+    def number(key: str, maximum: Decimal | None = None) -> Decimal:
+        value = table.get(key, getattr(defaults, key))
+        message = f"[trends] {key} (trends.{key}) must be a number from 0" + (
+            f" to {maximum}" if maximum is not None else ""
+        )
+        if isinstance(value, bool) or not isinstance(value, str | int | float | Decimal):
+            raise ValueError(message)
+        try:
+            result = Decimal(str(value))
+        except InvalidOperation:
+            raise ValueError(message) from None
+        if not result.is_finite() or result < 0 or (maximum is not None and result > maximum):
+            raise ValueError(message)
+        return result
+
+    def count(key: str) -> int:
+        value = table.get(key, getattr(defaults, key))
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"[trends] {key} (trends.{key}) must be a whole number, 0 or more")
+        return value
+
+    categories = table.get("household_categories", [])
+    if not isinstance(categories, list) or not all(isinstance(c, str) for c in categories):
+        raise ValueError("[trends] household_categories (trends.household_categories) must be a list of text")
+    one = Decimal(1)
+    mode = table.get("refresh", defaults.refresh)
+    if mode not in ("background", "manual", "off"):
+        raise ValueError('[trends] refresh (trends.refresh) must be "background", "manual" or "off"')
+    hours = table.get("refresh_hours", defaults.refresh_hours)
+    if isinstance(hours, bool) or not isinstance(hours, int) or not 6 <= hours <= 12:
+        raise ValueError("[trends] refresh_hours (trends.refresh_hours) must be a whole number from 6 to 12")
+    return TrendSettings(
+        refresh=mode,
+        refresh_hours=hours,
+        refresh_timeout_s=float(number("refresh_timeout_s")),
+        keep_per_set=count("keep_per_set"),
+        user_agent=str(table.get("user_agent", defaults.user_agent)),
+        min_interval_s=float(number("min_interval_s")),
+        timeout_s=float(number("timeout_s")),
+        max_body_bytes=count("max_body_bytes"),
+        max_fetches_per_run=count("max_fetches_per_run"),
+        body_ttl_hours=count("body_ttl_hours"),
+        robots_ttl_hours=count("robots_ttl_hours"),
+        failures_per_run=count("failures_per_run"),
+        failed_runs_to_pause=count("failed_runs_to_pause"),
+        sources=_sources(table.get("sources", [])),
+        min_saving_amount=number("min_saving_amount"),
+        min_saving_share=number("min_saving_share", one),
+        weight_saving=number("weight_saving"),
+        weight_time=number("weight_time"),
+        weight_featured=number("weight_featured"),
+        floor=number("floor", one),
+        max_cards=count("max_cards"),
+        max_per_category=count("max_per_category"),
+        household_categories=tuple(categories),
+    )
 
 
 def _cache_count(cache: Mapping[str, Any], key: str, default: int) -> int:
@@ -172,5 +316,6 @@ def load_settings(path: Path | None = None, env: Mapping[str, str] | None = None
         deal_fresh_hours=_cache_count(table.get("cache", {}), "deal_fresh_hours", 24),
         price_stale_days=_cache_count(table.get("cache", {}), "price_stale_days", 3),
         tools_enabled=_tool_flags(table.get("tools", {})),
+        trends=_trends(table.get("trends", {})),
         default_metrics=_default_metrics(table.get("discovery", {}).get("default_metrics", {})),
     )

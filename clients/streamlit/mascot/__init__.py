@@ -23,7 +23,7 @@ _THEME = _DIR.parent / "theme.css"
 
 
 class MascotState(StrEnum):
-    """What Buddy shows. Values are the CSS state ids (`.gb--<value>`)."""
+    """What Buddy shows. Values are the CSS state ids (`.buddy--<value>`)."""
 
     GREET = "greet"
     IDLE = "idle"
@@ -94,7 +94,7 @@ def _one_line(svg: str) -> str:
 
 def _draw(state: MascotState, *, decorative: bool, badge: str, extra: str = "") -> str:
     svg = _asset("buddy.svg")
-    svg = svg.replace('class="gb gb--idle"', f'class="gb gb--{state.value}"', 1)
+    svg = svg.replace('class="buddy buddy--idle"', f'class="buddy buddy--{state.value}"', 1)
     if decorative:
         svg = svg.replace(' role="img" aria-label="Buddy is waiting"', ' aria-hidden="true"', 1)
     else:
@@ -102,7 +102,7 @@ def _draw(state: MascotState, *, decorative: bool, badge: str, extra: str = "") 
     if extra:
         svg = svg.replace("<svg ", f"<svg {extra} ", 1)
     svg = re.sub(
-        r'(<text class="gb-plus-text"[^>]*>)</text>',
+        r'(<text class="buddy-plus-text"[^>]*>)</text>',
         lambda m: m.group(1) + html.escape(badge) + "</text>",
         svg,
         count=1,
@@ -114,7 +114,7 @@ def render(
     state: MascotState | str, size: int, *, live: bool = False, decorative: bool = False, badge: str = ""
 ) -> str:
     """Inline SVG for `st.markdown` (one line). `live` lets the page runtime drive it."""
-    extra = f'width="{int(size)}" height="{int(size)}"' + (' data-gb-live=""' if live else "")
+    extra = f'width="{int(size)}" height="{int(size)}"' + (' data-buddy-live=""' if live else "")
     return _draw(coerce(state), decorative=decorative, badge=badge, extra=extra)
 
 
@@ -134,8 +134,8 @@ def _image_vars() -> str:
     if not mascot or fg_light is None or fg_dark is None:
         raise RuntimeError("theme.css lacks mascot colours: run scripts/build_theme.py")
     return (
-        f".gb{{{';'.join(mascot)};--sb-fg:{fg_light.group(1)}}}"
-        f"@media (prefers-color-scheme: dark){{.gb{{--sb-fg:{fg_dark.group(1)}}}}}"
+        f".buddy{{{';'.join(mascot)};--sb-fg:{fg_light.group(1)}}}"
+        f"@media (prefers-color-scheme: dark){{.buddy{{--sb-fg:{fg_dark.group(1)}}}}}"
     )
 
 
@@ -189,7 +189,7 @@ def data_uri(state: MascotState | str, badge: str = "", *, live: bool = False) -
     `live` marks the avatar of the reply being streamed: only that one follows the page
     runtime; every other avatar keeps the state its reply ended in.
     """
-    extra = 'data-gb-live=""' if live else ""
+    extra = 'data-buddy-live=""' if live else ""
     svg = _draw(coerce(state), decorative=True, badge=badge, extra=extra)
     svg = svg.replace('viewBox="0 0 100 100"', f'viewBox="{_IMAGE_VIEWBOX}"', 1)
     # CDATA: the image is parsed as XML, where a stray "<" or "&" in CSS would break it.

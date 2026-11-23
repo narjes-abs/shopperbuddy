@@ -86,14 +86,16 @@ def test_conversation_header_has_buddy_title_demo_chip_and_no_env_hint(
     at = chat_started(api_url, monkeypatch)
     headers = [str(m.value) for m in at.markdown if 'class="sb-header"' in str(m.value)]
     assert len(headers) == 1
-    assert "gb--" in headers[0] and "ShopperBuddy" in headers[0] and "Demo" in headers[0]
+    assert "buddy--" in headers[0] and "ShopperBuddy" in headers[0] and "Demo" in headers[0]
     assert ".env" not in page_text(at)
     assert "Sample data" not in page_text(at)
 
 
-def test_compare_answer_is_followed_by_the_sample_catalog_line_once(
+def test_compare_tiles_each_carry_the_sample_data_mark(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = run_app(api_url, monkeypatch)
     at.chat_input[0].set_value("Headphones for flights under €300").run()
-    assert page_text(at).count("Prices from the sample catalog") == 1
+    assert "Prices from the sample catalog" not in page_text(at)
+    tiles = [str(m.value) for m in at.markdown if 'class="sb-tile' in str(m.value)]
+    assert len(tiles) == 4 and all("sample data" in t for t in tiles)

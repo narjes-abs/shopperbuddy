@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
+  <channel>
+    <title>Deals A</title>
+    <link>https://deals-a.test/</link>
+    <item>
+      <title>Price only</title>
+      <link>https://shop-a.test/p/2</link>
+      <g:price>49.00 EUR</g:price>
+      <g:availability>in_stock</g:availability>
+      <g:gtin>0000000000012</g:gtin>
+      <g:product_type>Electronics</g:product_type>
+    </item>
+    <item>
+      <title>Dollar item</title>
+      <link>https://shop-a.test/p/3</link>
+      <g:price>299.00 USD</g:price>
+      <g:sale_price>249.00 USD</g:sale_price>
+      <g:availability>in_stock</g:availability>
+      <g:gtin>0000000000013</g:gtin>
+      <g:product_type>Electronics</g:product_type>
+    </item>
+    <item>
+      <title>Sold out</title>
+      <link>https://shop-a.test/p/4</link>
+      <g:price>299.00 EUR</g:price>
+      <g:sale_price>249.00 EUR</g:sale_price>
+      <g:availability>out_of_stock</g:availability>
+      <g:gtin>0000000000014</g:gtin>
+      <g:product_type>Electronics</g:product_type>
+    </item>
+    <item>
+      <title>Ended sale</title>
+      <link>https://shop-a.test/p/5</link>
+      <g:price>299.00 EUR</g:price>
+      <g:sale_price>249.00 EUR</g:sale_price>
+      <g:availability>in_stock</g:availability>
+      <g:sale_price_effective_date>2026-11-10T00:00+0000/2026-11-20T23:59+0000</g:sale_price_effective_date>
+      <g:gtin>0000000000015</g:gtin>
+      <g:product_type>Electronics</g:product_type>
+    </item>
+  </channel>
+</rss>

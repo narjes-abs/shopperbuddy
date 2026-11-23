@@ -127,6 +127,18 @@ def test_help_me_choose_shows_four_tiles_and_best_fit(
     assert "Best fit" in text
 
 
+def test_best_fit_tile_holds_name_total_shop_and_the_reason(
+    api_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at = run_app(api_url, monkeypatch)
+    at.chat_input[0].set_value("Headphones for flights under €300").run()
+    tiles = [str(m.value) for m in at.markdown if 'class="sb-tile' in str(m.value)]
+    best = [t for t in tiles if "sb-tile--best" in t]
+    assert len(tiles) == 4 and len(best) == 1 and page_text(at).count("Best fit") == 1
+    for text in ("Sennheiser Momentum 4", "€238.99", "AudioHub", "Best battery life in this list"):
+        assert text in best[0]
+
+
 def test_reload_renders_cards_from_history(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     at = ask_sony(run_app(api_url, monkeypatch))
     at = click(at, "No discounts")
@@ -144,7 +156,7 @@ def test_answered_question_has_no_buttons_after_reload(
     assert "Do you have one of these discounts?" in page_text(reloaded)
     # No choice buttons; what remains is the header (back, menu), the mode control and the deal card's details button.
     assert button_labels(reloaded) == [
-        "←", "New chat", "All chats", "Settings", "How is this calculated? ›", "Balanced", "Just pick"
+        "←", "New chat", "All chats", "Settings", "How is this calculated? ›", "Ask me more", "Balanced", "Just pick"
     ]
 
 
@@ -177,7 +189,7 @@ def test_invalid_conversation_id_starts_a_fresh_conversation(
 
 def test_home_centre_shows_buddy_greeting(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     at = run_app(api_url, monkeypatch)
-    assert 'class="gb gb--greet"' in page_text(at)
+    assert 'class="buddy buddy--greet"' in page_text(at)
     assert "sb-orb" not in page_text(at)
 
 
@@ -190,9 +202,9 @@ def test_assistant_avatars_are_buddy_images_and_header_shows_him(
     assistants = [m for m in reloaded.chat_message if m.name == "assistant"]
     assert assistants
     assert all(m.avatar.startswith("data:image/svg+xml") for m in assistants)
-    assert "gb--deal" in unquote(assistants[-1].avatar)
+    assert "buddy--deal" in unquote(assistants[-1].avatar)
     header = next(str(m.value) for m in reloaded.markdown if 'class="sb-header"' in str(m.value))
-    assert 'class="gb gb--' in header and "data-gb-live" in header
+    assert 'class="buddy buddy--' in header and "data-buddy-live" in header
 
 
 def test_opening_greets_on_an_empty_home_and_on_a_reopened_conversation(
@@ -202,7 +214,7 @@ def test_opening_greets_on_an_empty_home_and_on_a_reopened_conversation(
         return next(str(h.proto.body) for h in at.get("html") if "BuddyMascot" in str(h.proto.body))
 
     home = run_app(api_url, monkeypatch)
-    assert 'class="gb gb--greet"' in page_text(home)  # first render on an empty home
+    assert 'class="buddy buddy--greet"' in page_text(home)  # first render on an empty home
     assert '.set(["idle", "greet"])' in runtime(home)
     home.chat_input[0].set_value("hello").run()
     reopened = run_app(api_url, monkeypatch, home.query_params["c"])
@@ -218,8 +230,8 @@ def test_after_reload_only_the_newest_reply_avatar_follows_the_live_state(
     reloaded = run_app(api_url, monkeypatch, at.query_params["c"])
     avatars = [unquote(m.avatar) for m in reloaded.chat_message if m.name == "assistant"]
     assert len(avatars) >= 2
-    assert "data-gb-live" in avatars[-1]
-    assert not any("data-gb-live" in a for a in avatars[:-1])
+    assert "data-buddy-live" in avatars[-1]
+    assert not any("data-buddy-live" in a for a in avatars[:-1])
 
 
 def test_unreachable_api_shows_friendly_error_without_traceback(
@@ -228,7 +240,8 @@ def test_unreachable_api_shows_friendly_error_without_traceback(
     at = run_app(f"http://127.0.0.1:{free_port()}", monkeypatch)
     assert not at.exception
     assert any("scripts/dev.sh" in e.value for e in at.error)
-    assert 'class="gb gb--oops"' in page_text(at)
+    assert 'class="buddy buddy--oops"' in page_text(at)
+    assert "Get started" not in [b.label for b in at.button]
 
 
 def test_page_installs_the_mascot_runtime_and_a_reply_feeds_it(
@@ -256,10 +269,10 @@ def test_choosing_a_discount_with_the_api_down_shows_the_friendly_error(
 
 
 def test_streamed_reply_avatar_is_marked_live(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    # MVP 20 N4: the avatar the browser script repaints while a reply streams carries data-gb-live.
+    # MVP 20 N4: the avatar the browser script repaints while a reply streams carries data-buddy-live.
     at = ask_sony(run_app(api_url, monkeypatch))
     avatars = [unquote(m.avatar) for m in at.chat_message if m.name == "assistant"]
-    assert avatars and "data-gb-live" in avatars[-1]
+    assert avatars and "data-buddy-live" in avatars[-1]
 
 
 def test_repeat_question_shows_the_cached_deal_with_when_it_was_found(
@@ -280,16 +293,16 @@ def test_stale_price_warning_is_drawn_on_the_deal_card(
     warning = "The best price (AudioHub) is 5 days old (found 2026-11-17). Check the shop before you buy."
     first = click(ask_sony(run_app(api_url, monkeypatch)), "No discounts")
     conversation = first.query_params["c"]
-    real = ApiClient.history
+    real = ApiClient.conversation
 
-    def stale_history(self: ApiClient, conversation_id: str) -> list[dict[str, object]]:
-        items = real(self, conversation_id)
+    def stale_history(self: ApiClient, conversation_id: str) -> tuple[list[dict[str, object]], dict[str, object] | None, dict[str, object] | None]:
+        items, pending, about = real(self, conversation_id)
         for item in items:
             if isinstance(item["card"], dict) and item["card"]["type"] == "deal":
                 item["card"]["warning"] = warning
-        return items
+        return items, pending, about
 
-    monkeypatch.setattr(ApiClient, "history", stale_history)
+    monkeypatch.setattr(ApiClient, "conversation", stale_history)
     at = run_app(api_url, monkeypatch, conversation)
     assert warning in page_text(at)
 

@@ -137,3 +137,48 @@ def test_reply_tokens_says_a_rejected_message_in_plain_words() -> None:
 
     assert list(reply_tokens(rejected())) == [REJECTED]
     assert REJECTED == "I can't take that message. Try rephrasing it."
+
+
+def test_send_with_about_sends_the_product_id_and_the_history_reports_it(api_url: str) -> None:
+    client = ApiClient(api_url)
+    about = {"kind": "product", "id": "sony-wh1000xm5"}
+    list(client.send("about1", "Is it comfy?", about))
+    _, _, found = client.conversation("about1")
+    assert found == {"kind": "product", "id": "sony-wh1000xm5", "name": "Sony WH-1000XM5"}
+
+
+def test_conversation_without_about_reports_none(api_url: str) -> None:
+    client = ApiClient(api_url)
+    list(client.send("about2", "hello"))
+    assert client.conversation("about2")[2] is None
+
+
+def test_models_is_none_when_the_panel_answers_403(monkeypatch: Any) -> None:
+    def forbidden(url: str, **kwargs: Any) -> httpx.Response:
+        return httpx.Response(403, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", forbidden)
+    assert ApiClient("http://x").models() is None
+
+
+def test_models_is_none_when_the_panel_is_off(api_url: str) -> None:
+    assert ApiClient(api_url).models() is None
+
+
+def test_models_lists_active_and_choices_when_the_panel_is_on(panel_api_url: str) -> None:
+    body = ApiClient(panel_api_url).models()
+    assert body is not None
+    assert body["active"]["id"] == "start-model"
+    assert [c["id"] for c in body["choices"]] == ["start-model", "pass-model", "fail-model"]
+
+
+def test_switch_model_returns_the_check_result_on_409_without_raising(
+    panel_api_url: str,
+) -> None:
+    status, result = ApiClient(panel_api_url).switch_model("fail-model")
+    assert (status, result["reason"]) == (409, "no_tool_call")
+
+
+def test_switch_model_answers_200_with_the_new_active_model(panel_api_url: str) -> None:
+    status, result = ApiClient(panel_api_url).switch_model("pass-model")
+    assert status == 200 and result["active"]["id"] == "pass-model"

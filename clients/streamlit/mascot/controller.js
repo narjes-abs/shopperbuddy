@@ -90,22 +90,22 @@
     };
   }
 
-  /* Page binding: keeps every live inline copy (svg.gb[data-gb-live]) and the avatar
+  /* Page binding: keeps every live inline copy (svg.buddy[data-buddy-live]) and the avatar
      images marked live in the controller's state, and says each change once
      in a polite live region. Installed once per page; reruns keep it. */
   var IMG_PREFIX = 'data:image/svg+xml;utf8,';
 
   function restyleSvg(text, state, badge) {
-    return text.replace(/class="gb gb--[a-z]+"/, 'class="gb gb--' + state + '"')
-      .replace(/(\x3ctext class="gb-plus-text"[^>]*>)[^\x3c]*(\x3c\/text>)/, function (_, a, b) { return a + escapeXml(badge) + b; });
+    return text.replace(/class="buddy buddy--[a-z]+"/, 'class="buddy buddy--' + state + '"')
+      .replace(/(\x3ctext class="buddy-plus-text"[^>]*>)[^\x3c]*(\x3c\/text>)/, function (_, a, b) { return a + escapeXml(badge) + b; });
   }
   /* The new src for an avatar image in `state`, or null when the image is not live:
-     only the reply being streamed is marked (data-gb-live); older replies keep the
+     only the reply being streamed is marked (data-buddy-live); older replies keep the
      state they ended in. */
   function restyleImage(src, state, badge) {
     if (String(src).indexOf(IMG_PREFIX) !== 0) return null;
     var svgText = decodeURIComponent(src.slice(IMG_PREFIX.length));
-    if (svgText.indexOf('data-gb-live') < 0) return null;
+    if (svgText.indexOf('data-buddy-live') < 0) return null;
     return IMG_PREFIX + encodeURIComponent(restyleSvg(svgText, state, badge));
   }
 
@@ -119,11 +119,11 @@
     doc.body.appendChild(region);
 
     function paint(state) {
-      doc.querySelectorAll('svg.gb[data-gb-live]').forEach(function (svg) {
-        var cls = svg.getAttribute('class').replace(/\bgb--[a-z]+\b/, 'gb--' + state);
+      doc.querySelectorAll('svg.buddy[data-buddy-live]').forEach(function (svg) {
+        var cls = svg.getAttribute('class').replace(/\bbuddy--[a-z]+\b/, 'buddy--' + state);
         if (cls !== svg.getAttribute('class')) svg.setAttribute('class', cls);
         if (svg.hasAttribute('aria-label')) svg.setAttribute('aria-label', cfg.labels[state]);
-        var t = svg.querySelector('.gb-plus-text');
+        var t = svg.querySelector('.buddy-plus-text');
         if (t && t.textContent !== badge) t.textContent = badge;
       });
       doc.querySelectorAll('[data-testid="stChatMessageAvatarImage"]').forEach(function (img) {

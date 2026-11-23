@@ -49,7 +49,7 @@ Each line is a test or a command.
 - [ ] Client (AppTest): clicking Back shows the Home headline and the URL has no `c`; `GET /conversations/{id}` still returns both messages.
 - [ ] Client (AppTest): "New chat" in the menu shows Home; the next message gets a different `c`; `GET /conversations` lists two conversations.
 - [ ] Client (AppTest): a page opened with only `?c=<id>` of a conversation with history shows its messages.
-- [ ] Client (AppTest): the conversation page has one element of class `sb-header` holding `gb--` and "ShopperBuddy", and "Demo" with the Demo model; the page text holds no ".env".
+- [ ] Client (AppTest): the conversation page has one element of class `sb-header` holding `buddy--` and "ShopperBuddy", and "Demo" with the Demo model; the page text holds no ".env".
 - [ ] Client (AppTest): "Settings" in the menu opens the dialog with the discounts.
 - [ ] Unit: `deal_card_html` of a card with `sample` true holds "sample data"; with `sample` false it does not.
 - [ ] Client (AppTest): a compare answer is followed by "Prices from the sample catalog" exactly once.

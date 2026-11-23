@@ -20,6 +20,7 @@ OTHER_TEXT = (
     "I am the Demo model and know only the sample catalog. Try asking for the best price of "
     "the Sony headphones, or for headphones for flights under a budget."
 )
+OFFER_TEXT = "Here is what I know about this offer."
 SONY = {"id": "sony-wh1000xm5", "name": "Sony WH-1000XM5"}
 
 
@@ -59,6 +60,7 @@ def test_key_gives_openrouter_model() -> None:
             "Here are the best fits from the sample catalog. Tap a card for details.",
         ),
         ({"type": "none", "message": "Not in the sample catalog."}, NONE_TEXT),
+        ({"type": "offer"}, OFFER_TEXT),
     ],
 )
 def test_rule_1_tool_message_gets_reply_by_card_type(card: dict[str, object], text: str) -> None:
@@ -110,6 +112,14 @@ def test_rule_4_category_without_budget_passes_none() -> None:
     assert call["args"]["budget"] is None
 
 
+def test_an_offer_conversation_calls_get_trend_with_the_id_and_nothing_else() -> None:
+    from langchain_core.messages import SystemMessage
+
+    system = SystemMessage("The shopper is asking about the outside offer with id live:a:0123456789.")
+    (call,) = step(system, HumanMessage("Is it good for flights?")).tool_calls
+    assert (call["name"], call["args"]) == ("get_trend", {"id": "live:a:0123456789"})
+
+
 def test_rule_5_unknown_text_gets_the_demo_text() -> None:
     reply = step(HumanMessage("Best price for a Zorblax 9000"))
     assert reply.content == OTHER_TEXT
@@ -117,7 +127,7 @@ def test_rule_5_unknown_text_gets_the_demo_text() -> None:
 
 
 def test_rule_1_and_5_texts_have_no_digits_or_currency() -> None:
-    assert not re.search(r"[0-9€$£]", NONE_TEXT + OTHER_TEXT)
+    assert not re.search(r"[0-9€$£]", NONE_TEXT + OTHER_TEXT + OFFER_TEXT)
 
 
 def test_demo_reply_streams_word_by_word() -> None:

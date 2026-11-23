@@ -21,8 +21,40 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from shopperbuddy.api import create_app
 from shopperbuddy.catalog import load_catalog
 from shopperbuddy.chat_models import DemoChatModel
-from shopperbuddy.config import Settings
+from shopperbuddy.config import ModelChoice, Settings
 from shopperbuddy.tracing import uninstall_log_redaction
+
+
+@pytest.fixture
+def panel_api_url(tmp_path: Path) -> Iterator[str]:
+    """A test API with `[developer] panel = true` and three choices: `pass-model` passes the
+    model check, `fail-model` answers text but never calls the tool (`no_tool_call`)."""
+    settings = Settings(
+        model_name="start-model",
+        model_base_url="http://localhost:0",
+        system_prompt="You are a test assistant.",
+        iteration_limit=14,
+        threads_path=tmp_path / "data" / "threads.sqlite",
+        app_path=tmp_path / "data" / "app.sqlite",
+        model_api_key="k",
+        model_choices=(
+            ModelChoice("start-model", "Start model", "openrouter"),
+            ModelChoice("pass-model", "Passing model", "openrouter"),
+            ModelChoice("fail-model", "Failing model", "openrouter"),
+        ),
+        developer_panel=True,
+    )
+    built: dict[str, BaseChatModel] = {
+        "pass-model": ScriptedChatModel(script=["ok", tool_call("ping", {})]),
+        "fail-model": ScriptedChatModel(script=["ok", "I cannot call tools"]),
+    }
+    app = create_app(
+        settings,
+        ScriptedChatModel(script=["hi"]),
+        "openrouter",
+        model_factory=lambda c, max_retries=None: built[c.id],
+    )
+    yield from serve(app)
 
 
 @pytest.fixture(autouse=True)
@@ -97,18 +129,10 @@ def free_port() -> int:
     return port
 
 
-@pytest.fixture
-def api_url(tmp_path: Path) -> Iterator[str]:
-    settings = Settings(
-        model_name="test-model",
-        model_base_url="http://localhost:0",
-        system_prompt="You are a test assistant.",
-        iteration_limit=14,
-        threads_path=tmp_path / "data" / "threads.sqlite",
-        app_path=tmp_path / "data" / "app.sqlite",
-        model_api_key=None,
-    )
-    app = create_app(settings=settings, model=DemoChatModel(catalog=load_catalog()),model_kind="demo")
+def serve(app: Any, intro_seen: bool = True) -> Iterator[str]:
+    """Run `app` on a free port in a thread; yield its URL.
+
+    The profile starts fresh, with the intro marked as seen when asked."""
     port = free_port()
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
@@ -122,9 +146,36 @@ def api_url(tmp_path: Path) -> Iterator[str]:
             time.sleep(0.1)
     else:
         raise RuntimeError("test API did not start")
+    if intro_seen:
+        httpx.put(f"{url}/profile", json={"onboarding_seen": True}).raise_for_status()
     yield url
     server.should_exit = True
     thread.join(timeout=10)
+
+
+@pytest.fixture
+def api_url(tmp_path: Path) -> Iterator[str]:
+    """The usual test API: the intro is already seen, so the page lands on Home."""
+    yield from serve(_test_app(tmp_path))
+
+
+@pytest.fixture
+def fresh_api_url(tmp_path: Path) -> Iterator[str]:
+    """A test API with a fresh profile: the first open shows the onboarding slides."""
+    yield from serve(_test_app(tmp_path), intro_seen=False)
+
+
+def _test_app(tmp_path: Path) -> Any:
+    settings = Settings(
+        model_name="test-model",
+        model_base_url="http://localhost:0",
+        system_prompt="You are a test assistant.",
+        iteration_limit=14,
+        threads_path=tmp_path / "data" / "threads.sqlite",
+        app_path=tmp_path / "data" / "app.sqlite",
+        model_api_key=None,
+    )
+    return create_app(settings=settings, model=DemoChatModel(catalog=load_catalog()), model_kind="demo")
 
 
 @pytest.fixture(autouse=True)

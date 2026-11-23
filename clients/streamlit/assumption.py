@@ -1,4 +1,4 @@
-"""Assumption mode at the ask bar: two steps over the stored `assumption_level` (UX 05)."""
+"""Assumption mode at the ask bar: three steps over the stored `assumption_level` (UX 05, MVP 09)."""
 
 from __future__ import annotations
 
@@ -6,11 +6,13 @@ import httpx
 import streamlit as st
 from api_client import API_DOWN, ApiClient
 
+ASK_MORE = "Ask me more"
 BALANCED = "Balanced"
 JUST_PICK = "Just pick"
 LINES = {
-    BALANCED: "I ask when the answer changes your total.",
-    JUST_PICK: "I skip questions and use only the discounts you saved.",
+    ASK_MORE: "I check with you before I save anything I'm not sure of.",
+    BALANCED: "I ask when I'm unsure or when it changes your total.",
+    JUST_PICK: "I rarely ask and use only the discounts you saved.",
 }
 CLOSE_KEY = "assumption_close"
 CLOSE_SCRIPT = (
@@ -18,12 +20,14 @@ CLOSE_SCRIPT = (
     "'.st-key-assumption-mode [data-testid=\"stPopoverButton\"][aria-expanded=\"true\"]')"
     ".forEach((b) => b.click()), ms)</script>"
 )
-STORED = {BALANCED: 3, JUST_PICK: 5}
+STORED = {ASK_MORE: 1, BALANCED: 3, JUST_PICK: 5}
 
 
 def mode_for(level: int) -> str:
-    """Levels 1-3 read as Balanced; 4 and 5 as Just pick."""
-    return BALANCED if level <= STORED[BALANCED] else JUST_PICK
+    """Levels 1 and 2 read as Ask me more, 3 as Balanced, 4 and 5 as Just pick."""
+    if level <= 2:
+        return ASK_MORE
+    return BALANCED if level == 3 else JUST_PICK
 
 
 def level_for(mode: str) -> int:

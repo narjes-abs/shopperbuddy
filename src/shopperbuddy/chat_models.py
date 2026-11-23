@@ -11,7 +11,7 @@ from langchain_core.callbacks import (
     CallbackManagerForLLMRun,
 )
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, SystemMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
@@ -28,6 +28,7 @@ REPLY_BY_CARD = {
     "question": "One thing first, so the total is right.",
     "unknown_metric": "I cannot judge by that. Keep at least one of the metrics from the last list.",
     "compare": "Here are the best fits from the sample catalog. Tap a card for details.",
+    "offer": "Here is what I know about this offer.",
 }
 FAILED_REPLY = "I could not complete that step, so I will not guess. Please try again in a moment."
 OFF_REPLY = "That step is switched off in this setup."
@@ -101,6 +102,38 @@ def _picked_product(text: str, messages: Sequence[BaseMessage]) -> str | None:
     return None if best is None else str(best["product"]["name"])
 
 
+ABOUT_PREFIX = "The shopper is asking about the catalog product "
+
+
+def _about(messages: Sequence[BaseMessage]) -> str | None:
+    """The product name the conversation is about, from the system line `build_graph` adds."""
+    for m in messages:
+        text = str(m.content)
+        if isinstance(m, SystemMessage) and text.startswith(ABOUT_PREFIX):
+            return text.removeprefix(ABOUT_PREFIX).removesuffix(".")
+    return None
+
+
+ABOUT_TREND_PREFIX = "The shopper is asking about the outside offer with id "
+
+
+def _about_trend(messages: Sequence[BaseMessage]) -> str | None:
+    """The offer id the conversation is about, from the system line `build_graph` adds."""
+    for m in messages:
+        text = str(m.content)
+        if isinstance(m, SystemMessage) and text.startswith(ABOUT_TREND_PREFIX):
+            return text.removeprefix(ABOUT_TREND_PREFIX).split(" ", 1)[0].removesuffix(".")
+    return None
+
+
+def _alternatives(text: str, catalog: Catalog) -> str | None:
+    """"Alternatives" for a known product: the product's category name."""
+    product = catalog.find_product(text)
+    if product is None or "alternative" not in text.casefold():
+        return None
+    return product.category
+
+
 def demo_step(messages: Sequence[BaseMessage], catalog: Catalog) -> AIMessage:
     """Deterministic routing for the Demo model (design 3). No LLM, no price text.
 
@@ -142,11 +175,15 @@ def demo_step(messages: Sequence[BaseMessage], catalog: Catalog) -> AIMessage:
         if {"offers", "deals", "benefits"} <= types:
             pid = {"product_id": next(c["product_id"] for c in batch if c["type"] == "offers")}
             return calls(("compute_total_cost", pid), ("save_deal", pid))
-        card_type = next((t for t in ("deal", "question", "compare", "unknown_metric") if t in types), "none")
+        card_type = next((t for t in ("deal", "question", "compare", "unknown_metric", "offer") if t in types), "none")
         return AIMessage(content=REPLY_BY_CARD.get(card_type, NONE_REPLY))
 
     text = str(last.content)
 
+    if (offer_id := _about_trend(messages)) is not None:  # every message here is about that offer
+        return calls(("get_trend", {"id": offer_id}))
+    if (category := _alternatives(text, catalog)) is not None:  # before the named-product rule
+        return calls(("search_products", {"need": category, "budget": None}))
     product = catalog.find_product(text)
     if product:
         return calls(("get_product", {"query": product.name}))
@@ -166,12 +203,16 @@ def demo_step(messages: Sequence[BaseMessage], catalog: Catalog) -> AIMessage:
         if card.get("type") == "question":
             pid = {"product_id": card["product"]["id"]}
             return calls(("compute_total_cost", pid), ("save_deal", pid))
+    if (about := _about(messages)) is not None:  # no product or category named: ask about this one
+        return calls(("get_product", {"query": about}))
     return AIMessage(content=OTHER_REPLY)
 
 
-def demo_route(messages: Sequence[BaseMessage], catalog: Catalog) -> Goal:
+def demo_route(messages: Sequence[BaseMessage], catalog: Catalog, about: str | None = None) -> Goal:
     """The Demo model's router: the same keyword rules as `demo_step`, giving a goal."""
     text = str(messages[-1].content)
+    if _alternatives(text, catalog) is not None:
+        return "discover"
     if catalog.find_product(text) or _picked_product(text, messages) is not None:
         return "deal"
     if _changed_metrics(text, messages, catalog) is not None or catalog.find_category(text):
@@ -179,7 +220,7 @@ def demo_route(messages: Sequence[BaseMessage], catalog: Catalog) -> Goal:
     latest = _latest_card(messages)
     if latest is not None and latest.get("type") == "question":
         return "deal"  # the shopper answered the benefits question
-    return "unclear"
+    return "deal" if about is not None else "unclear"
 
 
 def _chunks(message: AIMessage) -> list[ChatGenerationChunk]:

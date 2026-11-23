@@ -106,6 +106,8 @@ def test_get_profile_shape(tmp_path: Path) -> None:
     assert body["benefits_answered"] is False
     assert body["country"] == "DE"
     assert body["currency"] == "EUR"
+    assert body["display_name"] is None
+    assert body["onboarding_seen"] is False
     assert {"id": "soundshop-student", "name": "Student discount", "shop": "SoundShop"} in body[
         "available_benefits"
     ]

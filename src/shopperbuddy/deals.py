@@ -385,9 +385,27 @@ def product_detail(
         for b in group
         if b.shop is None or b.shop in sellers
     )
+    prompts: list[dict[str, str]] = []
+    if not profile.benefits_answered and any(b.kind == "shop_benefit" for b in benefits):
+        prompts.append(
+            {
+                "id": "my_discounts",
+                "label": "Do my discounts apply?",
+                "text": f"Best price for {product.name} with my discounts",
+            }
+        )
+    if sum(1 for p in catalog.products if p.category == product.category and p.id != product.id) >= 2:
+        prompts.append(
+            {
+                "id": "alternatives",
+                "label": "Cheaper alternatives?",
+                "text": f"Cheaper alternatives to {product.name}",
+            }
+        )
     return ProductDetail(
         product=product_ref(product),
         deal=_build_deal(catalog, product, offers, profile, today, thresholds, options),
         offers=rows,
         benefits=benefits,
+        prompts=tuple(prompts),
     )

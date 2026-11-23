@@ -12,6 +12,8 @@ from shopperbuddy.profile import Profile, ProfileStore
 def test_missing_file_loads_defaults(tmp_path: Path) -> None:
     store = ProfileStore(tmp_path / "data" / "app.sqlite")
     assert store.load() == Profile(assumption_level=3, held_benefit_ids=(), benefits_answered=False)
+    assert store.load().display_name is None
+    assert store.load().onboarding_seen is False
 
 
 def test_saved_profile_survives_a_new_store(tmp_path: Path) -> None:

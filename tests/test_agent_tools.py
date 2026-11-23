@@ -103,3 +103,17 @@ def test_discover_with_unknown_metric_returns_the_available_ones(tmp_path: Path)
         "type": "unknown_metric",
         "available": ["noise cancelling", "battery life", "comfort"],
     }
+
+
+def test_get_trend_returns_the_stored_card_as_an_offer_and_none_when_unknown(tmp_path: Path) -> None:
+    stored: dict[str, Any] = {
+        "id": "live:a:1", "kind": "offer", "title": "T", "amount": "249.00", "amount_label": "offer_price",
+        "currency": "EUR", "shop": "S", "found_on": "2026-11-21", "ends_on": None, "reasons": [],
+        "source": {"id": "a", "name": "S", "url": None, "fetched_at": None}, "sample": False, "score": {"total": "1"},
+    }
+    store = ProfileStore(tmp_path / "app.sqlite")
+    tools = make_tools(load_catalog(), store, lambda: date(2026, 11, 21), trend_card=lambda i: stored if i == "live:a:1" else None)
+    tool = next(t for t in tools if t.name == "get_trend")
+    offer = json.loads(tool.invoke({"id": "live:a:1"}))
+    assert offer["type"] == "offer" and offer["amount"] == "249.00" and "score" not in offer
+    assert json.loads(tool.invoke({"id": "live:a:2"}))["type"] == "none"

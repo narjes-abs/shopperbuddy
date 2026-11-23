@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
-from collections.abc import AsyncIterator, Callable
+import unicodedata
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -44,6 +46,7 @@ from shopperbuddy.profile import MAX_LEVEL, MIN_LEVEL, Profile, ProfileStore
 from shopperbuddy.suggestions import build_suggestions
 from shopperbuddy.tools import check_tool_switches, make_tools
 from shopperbuddy.tracing import install_log_redaction, make_tracer
+from shopperbuddy.trend_store import Source, TrendService
 
 logger = logging.getLogger(__name__)
 
@@ -51,10 +54,20 @@ LIMIT_MESSAGE = "I stopped after too many steps. Please ask again in a simpler w
 ERROR_MESSAGE = "The assistant could not answer. Please try again."
 
 ConversationId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+TrendCardId = Annotated[str, Path(pattern=r"^[A-Za-z0-9:_-]{1,96}$")]  # same as AboutIn.id
 ProductId = Annotated[str, Path(pattern=r"^[a-z0-9-]{1,64}$")]
 
 
+class AboutIn(BaseModel):
+    """The item a conversation is about; the server loads it, the client sends no facts."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["product", "trend"]
+    id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9:_-]{1,96}$")]  # a trend card id has colons
+
+
 class MessageIn(BaseModel):
+    about: AboutIn | None = None
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
     @field_validator("text", mode="after")
@@ -101,6 +114,11 @@ class ProfileOut(BaseModel):
     available_benefits: list[BenefitOut]
     country: str
     currency: str
+    display_name: str | None
+    onboarding_seen: bool
+
+
+MAX_NAME = 40
 
 
 class ProfileIn(BaseModel):
@@ -111,6 +129,18 @@ class ProfileIn(BaseModel):
     held_benefit_ids: list[str] | None = None
     benefits_answered: bool | None = None
     locale: str | None = None  # e.g. de-DE: sets country and currency
+    display_name: str | None = None  # trimmed; "" clears it; None leaves it as it was
+    onboarding_seen: Annotated[bool, Field(strict=True)] | None = None
+
+    @field_validator("display_name")
+    @classmethod
+    def clean_name(cls, name: str | None) -> str | None:
+        if name is None:
+            return None
+        name = name.strip()
+        if len(name) > MAX_NAME or any(unicodedata.category(c) == "Cc" for c in name):
+            raise ValueError(f"a name is 1 to {MAX_NAME} characters without control characters")
+        return name
 
     @field_validator("held_benefit_ids")
     @classmethod
@@ -120,7 +150,7 @@ class ProfileIn(BaseModel):
 
 # The graph nodes whose model output is the shopper-facing reply (see `agent.build_graph`).
 ASSISTANT_NODES = {"assistant", "clarify"}
-CARD_TYPES = {"deal", "question", "compare"}
+CARD_TYPES = {"deal", "question", "compare", "offer"}
 # Streamed as `result` events; `none` is never a history card.
 STREAM_TYPES = CARD_TYPES | {"none"}
 
@@ -142,6 +172,7 @@ class HistoryOut(BaseModel):
     conversation_id: str
     messages: list[HistoryItem]
     pending_question: dict[str, Any] | None = None  # a quick question waiting for /answer
+    about: dict[str, Any] | None = None  # the item the conversation started with (UX 11)
 
 
 class AnswerIn(BaseModel):
@@ -205,6 +236,7 @@ def create_app(
     today_fn: Callable[[], date] = date.today,
     catalog: Catalog | None = None,
     tracer: BaseCallbackHandler | None = None,
+    trend_sources: Sequence[Source] | None = None,
 ) -> FastAPI:
     """Build the app. With no model given, `make_chat_model(settings)` picks one.
 
@@ -231,7 +263,19 @@ def create_app(
     )
     profile_store = ProfileStore(settings.app_path)
     index = ConversationIndex(settings.app_path)
+    trend_service = TrendService(
+        settings, catalog, profile_store,
+        SavingThresholds(settings.big_saving_share, settings.big_saving_amount, settings.runner_up_margin),
+        live_sources=trend_sources,
+    )
     memory_store = MemoryStore(settings.app_path)
+
+    def live_trend(card_id: str) -> dict[str, Any] | None:
+        """A stored trend card that has not ended, else None (the clock is `now_fn`)."""
+        card = trend_service.card(card_id)
+        if card is None or datetime.fromisoformat(card["expires_at"]) <= now_fn():
+            return None
+        return card
 
     def profile_out(profile: Profile) -> ProfileOut:
         return ProfileOut(
@@ -243,6 +287,8 @@ def create_app(
             ],
             country=profile.country or catalog.country,
             currency=profile.currency or catalog.currency,
+            display_name=profile.display_name,
+            onboarding_seen=profile.onboarding_seen,
         )
 
     async def fill_index_from_threads(saver: AsyncSqliteSaver) -> None:
@@ -290,6 +336,7 @@ def create_app(
             settings.default_metrics,
             settings.tools_enabled,
             memory_store,
+            live_trend,
         )
         async with AsyncSqliteSaver.from_conn_string(str(settings.threads_path)) as saver:
             app.state.graph = build_graph(chat_model, saver, settings.system_prompt, tools, route=True,
@@ -297,16 +344,34 @@ def create_app(
                 memory_facts=lambda: facts_message(memory_store.recall()),
             )
             await fill_index_from_threads(saver)
-            yield
+            app.state.trends = trend_service
+            timer = (
+                asyncio.create_task(trend_service.background(now_fn, today_fn))
+                if settings.trends.refresh == "background"
+                else None
+            )
+            try:
+                yield
+            finally:
+                if timer is not None:
+                    timer.cancel()
 
     app = FastAPI(lifespan=lifespan)
 
-    def turn_config(conversation_id: str) -> tuple[RunnableConfig, str]:
+    def turn_config(
+        conversation_id: str, question: dict[str, Any] | None = None, about: dict[str, str] | None = None
+    ) -> tuple[RunnableConfig, str]:
         turn_model, turn_kind = registry.current()  # read once: a turn never mixes models
         config: RunnableConfig = {
             "configurable": {"thread_id": conversation_id, "model": turn_model},
             "recursion_limit": settings.iteration_limit,
         }
+        if about is not None:  # a product by name, an outside offer by id (never its facts)
+            config["configurable"]["about_trend" if about["kind"] == "trend" else "about"] = (
+                about["id"] if about["kind"] == "trend" else about["name"]
+            )
+        if question is not None and "level" in question:  # the level that asked decides the resume
+            config["configurable"]["assumption_level"] = question["level"]
         if tracer is not None:
             config["callbacks"] = [tracer]
         return config, turn_kind
@@ -320,13 +385,15 @@ def create_app(
                     return dict(pending.value)
         return None
 
-    async def close_open_tool_calls(graph: Any, config: RunnableConfig) -> None:
+    async def close_open_tool_calls(
+        graph: Any, config: RunnableConfig, result: dict[str, str] = TOOL_FAILED, status: str = "error"
+    ) -> None:
         """After the limit the thread ends on tool calls nobody answered, which a real model
         rejects on the next turn. Answer each one with an error result so the thread stays valid."""
         messages = (await graph.aget_state(config)).values.get("messages", [])
         answered = {m.tool_call_id for m in messages if isinstance(m, ToolMessage)}
         closing = [
-            ToolMessage(content=json.dumps(TOOL_FAILED), tool_call_id=call["id"], name=call["name"], status="error")
+            ToolMessage(content=json.dumps(result), tool_call_id=call["id"], name=call["name"], status=status)
             for m in messages[-1:]
             if isinstance(m, AIMessage)
             for call in m.tool_calls
@@ -381,9 +448,22 @@ def create_app(
         conversation_id: ConversationId, body: MessageIn, request: Request
     ) -> StreamingResponse:
         graph = request.app.state.graph
-        config, turn_kind = turn_config(conversation_id)
+        started: dict[str, str] | None = None
+        if body.about is not None and not index.exists(conversation_id):  # about counts on the first message only
+            if body.about.kind == "trend":
+                offer = live_trend(body.about.id)
+                if offer is None:
+                    raise HTTPException(status_code=422, detail="That offer is not available.")
+                started = {"kind": "trend", "id": offer["id"], "name": offer["title"]}
+            else:
+                product = next((p for p in catalog.products if p.id == body.about.id), None)
+                if product is None:
+                    raise HTTPException(status_code=422, detail="That product is not in the catalog.")
+                started = {"kind": "product", "id": product.id, "name": product.name}
         # shortcut: small blocking SQLite writes in async handlers; use to_thread if they grow.
-        index.touch(conversation_id, body.text, now_fn())
+        index.touch(conversation_id, body.text, now_fn(), started)
+        about = index.about_of(conversation_id)  # the first message's item, whatever this one sent
+        config, turn_kind = turn_config(conversation_id, about=about)
 
         async def events() -> AsyncIterator[str]:
             question = await open_question(graph, conversation_id)
@@ -392,10 +472,12 @@ def create_app(
                 label_ids = {c["label"].casefold(): c["id"] for c in question["choices"]}
                 chosen = label_ids.get(body.text.casefold())
                 if chosen is not None:
-                    async for event in run_turn(graph, conversation_id, Command(resume=chosen), config, turn_kind):
+                    resume_config, _ = turn_config(conversation_id, question, about)
+                    async for event in run_turn(graph, conversation_id, Command(resume=chosen), resume_config, turn_kind):
                         yield event
                     return
-                await graph.ainvoke(Command(resume="skip"), config)
+                # Answer the waiting tool call as skipped; no model turn runs for it.
+                await close_open_tool_calls(graph, config, {"type": "skipped"}, "success")
             async for event in run_turn(
                 graph, conversation_id, {"messages": [HumanMessage(body.text)]}, config, turn_kind
             ):
@@ -414,7 +496,8 @@ def create_app(
             raise HTTPException(status_code=409, detail="No question is waiting.")
         if body.choice not in {c["id"] for c in question["choices"]}:
             raise HTTPException(status_code=422, detail="That choice was not offered.")
-        config, turn_kind = turn_config(conversation_id)
+        about = index.about_of(conversation_id)
+        config, turn_kind = turn_config(conversation_id, question, about)
         return StreamingResponse(
             run_turn(graph, conversation_id, Command(resume=body.choice), config, turn_kind),
             media_type="text/event-stream",
@@ -442,7 +525,12 @@ def create_app(
                 else:
                     messages.append(HistoryItem(role="assistant", text=text))
         pending = await open_question(request.app.state.graph, conversation_id)
-        return HistoryOut(conversation_id=conversation_id, messages=messages, pending_question=pending)
+        return HistoryOut(
+            conversation_id=conversation_id,
+            messages=messages,
+            pending_question=pending,
+            about=index.about_of(conversation_id),
+        )
 
     @app.get("/memories")
     def get_memories() -> MemoriesOut:
@@ -495,6 +583,8 @@ def create_app(
             if region is None:
                 raise HTTPException(status_code=422, detail="unknown locale")
             changes.update(country=region.country, currency=region.currency)
+        if changes.get("display_name") == "":
+            changes["display_name"] = None
         if "held_benefit_ids" in changes:
             changes["held_benefit_ids"] = tuple(changes["held_benefit_ids"])
         updated = replace(current, **changes)
@@ -515,6 +605,22 @@ def create_app(
         if detail is None:
             raise HTTPException(status_code=404, detail="Not in the catalog.")
         return detail.to_json()
+
+    @app.get("/trends")
+    def get_trends() -> dict[str, Any]:
+        """The newest stored trend set, built from the sample catalog when missing or out of date.
+        Never touches the network."""
+        return trend_service.served(now_fn(), today_fn())
+
+    @app.get("/trends/{card_id}")
+    def get_trend(card_id: TrendCardId) -> dict[str, Any]:
+        """One trend card from the kept sets. 404 when no kept set has it, 410 once it has expired."""
+        card = trend_service.card(card_id)
+        if card is None:
+            raise HTTPException(status_code=404, detail="No such trend card.")
+        if datetime.fromisoformat(card["expires_at"]) <= now_fn():
+            raise HTTPException(status_code=410, detail="This trend card has ended.")
+        return {"card": card}
 
     @app.get("/health")
     async def health() -> HealthOut:

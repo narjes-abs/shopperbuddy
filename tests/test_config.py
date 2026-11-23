@@ -272,3 +272,37 @@ def test_repr_and_str_of_settings_never_show_the_api_key(tmp_path: Path) -> None
     assert settings.model_api_key == "sk-secret-value-123"  # still usable by the model client
     assert "sk-secret-value-123" not in repr(settings)
     assert "sk-secret-value-123" not in str(settings)
+
+
+def test_trends_default_when_table_absent(tmp_path: Path) -> None:
+    t = load_settings(write_config(tmp_path), env={}).trends
+    assert (t.min_saving_amount, t.min_saving_share) == (Decimal("10.00"), Decimal("0.05"))
+    assert (t.weight_saving, t.weight_time, t.weight_featured) == (
+        Decimal("0.60"), Decimal("0.25"), Decimal("0.15"),
+    )
+    assert (t.floor, t.max_cards, t.max_per_category) == (Decimal("0.30"), 6, 2)
+    assert t.household_categories == ()
+
+
+def test_trends_table_overrides_and_lists_household_categories(tmp_path: Path) -> None:
+    text = TOML + '\n[trends]\nmax_cards = 3\nfloor = "0.5"\nhousehold_categories = ["food", "energy"]\n'
+    t = load_settings(write_config(tmp_path, text), env={}).trends
+    assert (t.max_cards, t.floor, t.household_categories) == (3, Decimal("0.5"), ("food", "energy"))
+
+
+@pytest.mark.parametrize(
+    ("line", "key"),
+    [
+        ('floor = "abc"', "floor"),
+        ("floor = 1.5", "floor"),
+        ("min_saving_amount = -1", "min_saving_amount"),
+        ("max_cards = -1", "max_cards"),
+        ("max_cards = true", "max_cards"),
+        ("max_per_category = 1.5", "max_per_category"),
+        ('household_categories = "food"', "household_categories"),
+    ],
+)
+def test_bad_trends_value_names_the_setting(tmp_path: Path, line: str, key: str) -> None:
+    path = write_config(tmp_path, TOML + f"\n[trends]\n{line}\n")
+    with pytest.raises(ValueError, match=f"trends.{key}"):
+        load_settings(path, env={})
