@@ -53,7 +53,7 @@
 /* The chip row sits just above the ask bar, one line that scrolls sideways. */
 .st-key-home-chips {
   position: fixed;
-  bottom: 124px;
+  bottom: var(--sb-bar-h);
   left: 50%;
   transform: translateX(-50%);
   width: min(100%, 736px);
@@ -74,7 +74,7 @@
   .st-key-home-chips button p { white-space: normal; line-height: 1.25; }
 }
 /* The fixed chip rows (two lines) must not cover the last recent-chat row when the page scrolls. */
-[data-testid="stMainBlockContainer"]:has(.st-key-home-chips) { padding-top: 2.5rem; padding-bottom: 130px; }
+[data-testid="stMainBlockContainer"]:has(.st-key-home-chips) { padding-top: 2.5rem; padding-bottom: calc(var(--sb-bar-h) + 6px); }
 .st-key-home-chips button {
   min-height: 34px;
   padding: 0 10px;
@@ -110,3 +110,20 @@
   .sb-home .gb { width: 80px; height: 80px; }
   .sb-home { gap: var(--sb-space-sm); padding-top: var(--sb-space-md); padding-bottom: var(--sb-space-sm); }
 }
+
+/* Assumption mode (UX 05): a small pill above the ask bar, inside Streamlit's bottom container. */
+:root { --sb-bar-h: 176px; }
+.st-key-assumption-mode { margin-bottom: calc(-1 * var(--sb-space-xs)); }
+/* The label carries its own chevron, so Streamlit's built-in one is hidden. */
+.st-key-assumption-mode [data-testid="stPopoverButton"] > :not(:first-child), .st-key-assumption-mode button [data-testid="stIconMaterial"] { display: none; }
+.st-key-assumption-mode button {
+  width: auto;
+  min-height: 32px;
+  padding: 0 var(--sb-space-md);
+  border-radius: var(--sb-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+[data-testid="stPopoverBody"] .stButton button[kind="primary"] { font-weight: 600; }
+[data-testid="stPopoverBody"] [data-testid="stCaptionContainer"] { margin: -4px 0 var(--sb-space-sm); }

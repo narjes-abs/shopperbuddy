@@ -26,9 +26,11 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
+from langgraph.prebuilt.tool_node import ToolInvocationError
 from pydantic import BaseModel, ValidationError
 
 from shopperbuddy.chat_models import DemoChatModel, Goal, demo_route
+from shopperbuddy.guard import neutralize
 from shopperbuddy.tools import GOAL_TOOLS
 
 logger = logging.getLogger(__name__)
@@ -50,6 +52,51 @@ LIST_NOTE = (
     "The assistant just showed the shopper a list of products. Adding or dropping a metric of "
     "that list is 'discover'; choosing one of its products is 'deal'."
 )
+
+
+TOOL_FAILED = {
+    "type": "tool_failed",
+    "message": "This step failed. Tell the shopper you could not complete it. Do not guess.",
+}
+TOOL_OFF = {"type": "tool_off", "message": "This step is switched off. Tell the shopper so."}
+
+
+TOOL_INVALID = "tool_invalid"
+
+
+def tool_error_handler(error: Exception) -> str:
+    """What the tools node puts in an error message. A bad argument (schema error, no internals)
+    keeps its message, neutralized, so the model can fix the call and retry. Any other failure
+    becomes the fixed note, because its text may hold internals."""
+    if isinstance(error, ToolInvocationError):
+        return json.dumps({"type": TOOL_INVALID, "message": neutralize(str(error))})
+    return json.dumps(TOOL_FAILED)
+
+
+def guard_tool_message(message: ToolMessage, known: set[str]) -> ToolMessage:
+    """Make one tool result safe for the model.
+
+    A failure becomes a fixed polite note (the error text may hold internals, and the model must
+    not guess a result). Any other result is untrusted data: steering phrases in catalog or
+    offer text are replaced with a marker. Prices and totals are computed in code, not here.
+    """
+    if message.status == "error":
+        if message.name in known and isinstance(message.content, str):
+            try:
+                kept = json.loads(message.content)
+            except ValueError:
+                kept = None
+            if isinstance(kept, dict) and kept.get("type") == TOOL_INVALID:
+                return message
+        note = TOOL_FAILED if message.name in known else TOOL_OFF
+        return message.model_copy(update={"content": json.dumps(note)})
+    if not isinstance(message.content, str):
+        return message
+    try:
+        content = json.dumps(neutralize(json.loads(message.content)))
+    except ValueError:
+        content = neutralize(message.content)
+    return message.model_copy(update={"content": content})
 
 
 class Route(BaseModel):
@@ -103,9 +150,11 @@ def build_graph(
     tools: Sequence[BaseTool],
     route: bool = False,
     memory_note: Callable[[], str] | None = None,
+    memory_facts: Callable[[], str] | None = None,
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
     """Compile the graph described in the module docstring. The system prompt is prepended
-    at call time, followed by `memory_note()` (long-term memory) when that is not empty.
+    at call time, followed by `memory_note()` (our own trusted text) when that is not empty. `memory_facts()`
+    (remembered facts, untrusted) is sent as a separate message after it, never in the prompt.
 
     A run may pass `configurable.model`; every node then uses it instead of `model`,
     so one turn never mixes two models.
@@ -128,8 +177,10 @@ def build_graph(
         usable = [t for t in tools if allowed is None or t.name in allowed]
         note = memory_note() if memory_note else ""
         prompt = f"{system_prompt}\n\n{note}" if note else system_prompt
+        facts = memory_facts() if memory_facts else ""
+        data = [HumanMessage(facts)] if facts else []
         reply = await turn_model(config).bind_tools(usable).ainvoke(
-            [SystemMessage(prompt), *state["messages"]]
+            [SystemMessage(prompt), *data, *state["messages"]]
         )
         return {"messages": [reply]}
 
@@ -141,7 +192,14 @@ def build_graph(
 
     builder = StateGraph(AgentState)
     builder.add_node("assistant", assistant)
-    builder.add_node("tools", ToolNode(tools))
+    tool_node = ToolNode(tools, handle_tool_errors=tool_error_handler)
+    known = {t.name for t in tools}
+
+    async def guarded_tools(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+        done = await tool_node.ainvoke(state, config)
+        return {"messages": [guard_tool_message(m, known) for m in done["messages"]]}
+
+    builder.add_node("tools", guarded_tools)
     builder.add_conditional_edges("assistant", tools_condition, {"tools": "tools", END: END})
     builder.add_edge("tools", "assistant")
     if route:

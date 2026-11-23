@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from langchain_core.tools import BaseTool, tool
+from langgraph.types import interrupt
 
 from shopperbuddy.catalog import Catalog
 from shopperbuddy.conversations import stamp
@@ -25,7 +26,7 @@ from shopperbuddy.deals import (
     total_cost_for,
 )
 from shopperbuddy.pricing import Benefit, SavingThresholds, format_money
-from shopperbuddy.memory import MemoryStore
+from shopperbuddy.memory import SCOPES, MemoryStore, memory_question, rescope, resolve_subject, should_ask
 from shopperbuddy.profile import ProfileStore
 
 # Which tools each goal's agent may use (the router picks the goal; see `agent.build_graph`).
@@ -41,8 +42,9 @@ GOAL_TOOLS: dict[str, tuple[str, ...]] = {
         "save_deal",
         "recall",
         "remember",
+        "move_memory",
     ),
-    "discover": ("search_products", "recall", "remember"),
+    "discover": ("search_products", "recall", "remember", "move_memory"),
 }
 
 # Every tool the config can switch on or off (`[tools]`).
@@ -51,7 +53,7 @@ TOOL_NAMES: frozenset[str] = frozenset(n for names in GOAL_TOOLS.values() for n 
 }
 
 # Result types of the steps before the card: never streamed as results, never history cards.
-STEP_TYPES = {"unknown_metric", "product", "offers", "deals", "benefits", "cache_miss", "saved", "price_history", "memories", "remembered"}
+STEP_TYPES = {"unknown_metric", "product", "offers", "deals", "benefits", "cache_miss", "saved", "price_history", "memories", "remembered", "skipped"}
 
 SEARCH_HELP = (
     "Suggest products from the catalog for a need. Propose the metrics that matter for the need "
@@ -281,7 +283,19 @@ def make_tools(
         (brands to avoid, benefits held), category (metrics that matter for it) or product (the
         short list or choice); `subject` is the category or product id (empty for profile);
         `confidence` is 0 to 1: how sure you are the shopper meant it."""
+        resolved = resolve_subject(catalog, scope, subject) if scope in SCOPES else subject
+        if resolved is None:
+            return json.dumps({"type": "error", "message": f"subject {subject!r} is not in the catalog"})
+        subject = resolved
         try:
+            if not 0.0 <= confidence <= 1.0:
+                raise ValueError(f"confidence must be 0..1, got {confidence}")
+            if should_ask(confidence, profile_store.load().assumption_level):
+                # Too unsure for the shopper's level: one quick question, nothing is written.
+                chosen = interrupt(memory_question(catalog, scope, subject, text, confidence))
+                if chosen not in ("profile", "category", "product"):
+                    return json.dumps({"type": "skipped"})
+                scope, subject = rescope(catalog, scope, subject, chosen)
             saved = memory.remember(scope, text, confidence, now_fn(), subject)
         except ValueError as problem:
             return json.dumps({"type": "error", "message": str(problem)})
@@ -289,7 +303,20 @@ def make_tools(
             profile_store.save(replace(profile_store.load(), profile_facts_asked=True))
         return json.dumps({"type": "remembered", "id": saved.id, "scope": saved.scope})
 
+    @tool("move_memory")
+    def move_memory_tool(memory_id: int, scope: str, subject: str = "") -> str:
+        """Correct a remembered fact: the shopper says it belongs at another scope (profile,
+        category or product). Use the id from recall; `subject` is the category or product id."""
+        resolved = resolve_subject(catalog, scope, subject) if scope in SCOPES else None
+        if resolved is None:
+            return json.dumps({"type": "error", "message": f"cannot move to {scope} {subject!r}"})
+        moved = memory.move(memory_id, scope, resolved)
+        if moved is None:
+            return json.dumps(NOT_FOUND)
+        return json.dumps({"type": "remembered", "id": moved.id, "scope": moved.scope})
+
     everything = [
+        move_memory_tool,
         recall_tool,
         remember_tool,
         get_cached_deal_tool,

@@ -50,6 +50,7 @@ def parse_sse(lines: Iterable[str]) -> Iterator[StreamEvent]:
             kind, data = "", ""
 
 
+REJECTED = "I can't take that message. Try rephrasing it."
 STREAM_BROKE = "The connection to the assistant dropped. Please try again."
 
 
@@ -73,6 +74,9 @@ def reply_tokens(
                 return
             elif event.kind == "done":
                 return
+    except httpx.HTTPStatusError as error:
+        # 422: the API's guard refused the message (looks like an injection, or too long).
+        yield REJECTED if error.response.status_code == 422 else STREAM_BROKE
     except httpx.HTTPError:
         yield STREAM_BROKE
 

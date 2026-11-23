@@ -111,6 +111,7 @@ def _build_deal(
         currency=catalog.currency,
         saving=saving,
         big_saving=big,
+        sample=catalog.sample,
     )
 
 
@@ -332,6 +333,7 @@ def discover(
         metrics=tuple(m.label for m in metrics),
         items=tuple(items),
         currency=catalog.currency,
+        sample=catalog.sample,
     )
 
 

@@ -125,3 +125,15 @@ def test_get_and_put_profile(api_url: str) -> None:
     updated = client.put_profile(held_benefit_ids=[], benefits_answered=True)
     assert updated["benefits_answered"] is True
     assert client.get_profile()["benefits_answered"] is True
+
+
+def test_reply_tokens_says_a_rejected_message_in_plain_words() -> None:
+    from api_client import REJECTED
+
+    def rejected() -> Iterator[StreamEvent]:
+        request = httpx.Request("POST", "http://x/conversations/c/messages")
+        raise httpx.HTTPStatusError("422", request=request, response=httpx.Response(422, request=request))
+        yield  # pragma: no cover
+
+    assert list(reply_tokens(rejected())) == [REJECTED]
+    assert REJECTED == "I can't take that message. Try rephrasing it."

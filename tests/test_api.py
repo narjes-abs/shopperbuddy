@@ -84,9 +84,10 @@ def test_history_survives_a_restart_on_the_same_threads_file(tmp_path: Path) -> 
             {"role": "shopper", "text": "hi", "card": None},
             {"role": "assistant", "text": REPLY, "card": None},
         ],
+        "pending_question": None,
     }
     assert unknown.status_code == 200
-    assert unknown.json() == {"conversation_id": "nobody", "messages": []}
+    assert unknown.json() == {"conversation_id": "nobody", "messages": [], "pending_question": None}
 
 
 def test_bad_conversation_id_and_blank_text_are_rejected(tmp_path: Path) -> None:

@@ -75,6 +75,7 @@ search_products = true
 deal_search = true
 recall = true
 remember = true
+move_memory = true
 
 # A cached deal is reused for this many hours after it was found (0 = never reuse).
 # A price older than price_stale_days days gets a warning on the card (0 = any older price).

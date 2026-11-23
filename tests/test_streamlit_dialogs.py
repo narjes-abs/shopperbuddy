@@ -44,13 +44,13 @@ def test_details_on_first_compare_item_shows_why_it_fits(
     assert "Why it fits" in text and "Best battery life in this list" in text
 
 
-def test_settings_in_the_menu_opens_dialog_with_slider_and_benefits(
+def test_settings_in_the_menu_opens_dialog_with_benefits_and_no_slider(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = click(chat_page(api_url, monkeypatch), "Settings")
     assert not at.exception
-    slider = next(s for s in at.slider if s.label == "Assumption level")
-    assert slider.value == 3 and slider.min == 1 and slider.max == 5
+    assert not at.slider
+    assert "1 = Ask me more · 5 = Assume more" not in " ".join(c.value for c in at.caption)
     assert "Student discount" in [c.label for c in at.checkbox]
     assert "Demo: scripted answers on sample data" in " ".join(c.value for c in at.caption)
 
@@ -87,11 +87,16 @@ def test_save_with_student_discount_then_forget(
     assert profile["held_benefit_ids"] == [] and profile["benefits_answered"] is False
 
 
-def test_save_stores_the_slider_level(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("level", [1, 3, 5])
+def test_save_leaves_the_assumption_level_unchanged(
+    api_url: str, monkeypatch: pytest.MonkeyPatch, level: int
+) -> None:
+    httpx.put(f"{api_url}/profile", json={"assumption_level": level}).raise_for_status()
     at = settings_app(api_url, monkeypatch)
-    next(s for s in at.slider if s.label == "Assumption level").set_value(5)
+    assert not at.slider
+    next(c for c in at.checkbox if c.label == "Student discount").check()
     click(at, "Save")
-    assert httpx.get(f"{api_url}/profile").json()["assumption_level"] == 5
+    assert httpx.get(f"{api_url}/profile").json()["assumption_level"] == level
 
 
 def test_breakdown_html_signs_amounts_and_escapes() -> None:
@@ -104,6 +109,13 @@ def test_breakdown_html_signs_amounts_and_escapes() -> None:
     assert "-€20.00" in html and "€10.00" in html and 'class="sb-breakdown"' in html
     # The bold last row is the total, not the last breakdown step.
     assert html.endswith("<tr><td>Total cost</td><td>-€10.00</td></tr></table>")
+
+
+def test_details_footer_says_sample_catalog_only_for_a_sample_card() -> None:
+    assert "Prices from the sample catalog, found 20 Nov" in details_html(deal(), None)
+    html = details_html({**deal(), "sample": False}, None)
+    assert "sample" not in html
+    assert "Prices found 20 Nov" in html
 
 
 def test_details_html_lists_other_shops_escaped_and_found_date() -> None:

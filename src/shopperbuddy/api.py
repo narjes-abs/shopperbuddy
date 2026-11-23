@@ -19,9 +19,11 @@ from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, Too
 from langchain_core.runnables import RunnableConfig
 from langsmith import utils as ls_utils
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from langgraph.errors import GraphRecursionError
+from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from shopperbuddy.agent import build_graph
+from shopperbuddy.agent import TOOL_FAILED, build_graph
 from shopperbuddy.catalog import Catalog, load_catalog
 from shopperbuddy.chat_models import ModelKind, make_chat_model
 from shopperbuddy.config import Settings, load_settings
@@ -35,15 +37,17 @@ from shopperbuddy.deal_cache import DealCache
 from shopperbuddy.deals import check_default_metrics, product_detail
 from shopperbuddy.models import ModelFactory, ModelRegistry, UnknownModel, default_factory
 from shopperbuddy.pricing import SavingThresholds
+from shopperbuddy.guard import clean_input, has_injection
 from shopperbuddy.locale import region_of
-from shopperbuddy.memory import MemoryStore, memory_prompt
+from shopperbuddy.memory import MemoryStore, ask_note, facts_message, resolve_subject
 from shopperbuddy.profile import MAX_LEVEL, MIN_LEVEL, Profile, ProfileStore
 from shopperbuddy.suggestions import build_suggestions
 from shopperbuddy.tools import check_tool_switches, make_tools
-from shopperbuddy.tracing import make_tracer
+from shopperbuddy.tracing import install_log_redaction, make_tracer
 
 logger = logging.getLogger(__name__)
 
+LIMIT_MESSAGE = "I stopped after too many steps. Please ask again in a simpler way."
 ERROR_MESSAGE = "The assistant could not answer. Please try again."
 
 ConversationId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
@@ -52,6 +56,17 @@ ProductId = Annotated[str, Path(pattern=r"^[a-z0-9-]{1,64}$")]
 
 class MessageIn(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+    @field_validator("text", mode="after")
+    @classmethod
+    def safe_text(cls, text: str) -> str:
+        """Control characters are dropped; text that tries to steer the model is refused."""
+        text = clean_input(text).strip()
+        if not text:
+            raise ValueError("That message cannot be processed.")
+        if has_injection(text):
+            raise ValueError("That message cannot be processed.")
+        return text
 
 
 class HistoryItem(BaseModel):
@@ -126,6 +141,20 @@ def card_of(message: object, types: set[str] = CARD_TYPES) -> dict[str, Any] | N
 class HistoryOut(BaseModel):
     conversation_id: str
     messages: list[HistoryItem]
+    pending_question: dict[str, Any] | None = None  # a quick question waiting for /answer
+
+
+class AnswerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    choice: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+
+
+class MemoryMoveIn(BaseModel):
+    """A correction: the scope the memory belongs at (and its category or product id)."""
+
+    model_config = ConfigDict(extra="forbid")
+    scope: Literal["profile", "category", "product"]
+    subject: str = ""
 
 
 class ConversationOut(BaseModel):
@@ -187,6 +216,7 @@ def create_app(
     catalog = catalog or load_catalog()
     check_default_metrics(catalog, settings.default_metrics)
     check_tool_switches(settings.tools_enabled)
+    install_log_redaction()
     # Our redacting tracer is the only way a run is traced: LangChain's own switches stay off.
     for switch in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"):
         os.environ[switch] = "false"
@@ -263,18 +293,15 @@ def create_app(
         )
         async with AsyncSqliteSaver.from_conn_string(str(settings.threads_path)) as saver:
             app.state.graph = build_graph(chat_model, saver, settings.system_prompt, tools, route=True,
-                memory_note=lambda: memory_prompt(memory_store, profile_store),
+                memory_note=lambda: ask_note(profile_store),
+                memory_facts=lambda: facts_message(memory_store.recall()),
             )
             await fill_index_from_threads(saver)
             yield
 
     app = FastAPI(lifespan=lifespan)
 
-    @app.post("/conversations/{conversation_id}/messages")
-    async def send_message(
-        conversation_id: ConversationId, body: MessageIn, request: Request
-    ) -> StreamingResponse:
-        graph = request.app.state.graph
+    def turn_config(conversation_id: str) -> tuple[RunnableConfig, str]:
         turn_model, turn_kind = registry.current()  # read once: a turn never mixes models
         config: RunnableConfig = {
             "configurable": {"thread_id": conversation_id, "model": turn_model},
@@ -282,45 +309,116 @@ def create_app(
         }
         if tracer is not None:
             config["callbacks"] = [tracer]
+        return config, turn_kind
 
+    async def open_question(graph: Any, conversation_id: str) -> dict[str, Any] | None:
+        """The quick question this conversation waits on (a LangGraph interrupt), or None."""
+        state = await graph.aget_state({"configurable": {"thread_id": conversation_id}})
+        for task in state.tasks:
+            for pending in task.interrupts:
+                if isinstance(pending.value, dict):
+                    return dict(pending.value)
+        return None
+
+    async def close_open_tool_calls(graph: Any, config: RunnableConfig) -> None:
+        """After the limit the thread ends on tool calls nobody answered, which a real model
+        rejects on the next turn. Answer each one with an error result so the thread stays valid."""
+        messages = (await graph.aget_state(config)).values.get("messages", [])
+        answered = {m.tool_call_id for m in messages if isinstance(m, ToolMessage)}
+        closing = [
+            ToolMessage(content=json.dumps(TOOL_FAILED), tool_call_id=call["id"], name=call["name"], status="error")
+            for m in messages[-1:]
+            if isinstance(m, AIMessage)
+            for call in m.tool_calls
+            if call["id"] not in answered
+        ]
+        if closing:
+            await graph.aupdate_state(config, {"messages": closing}, as_node="tools")
+
+    async def run_turn(
+        graph: Any, conversation_id: str, graph_input: Any, config: RunnableConfig, turn_kind: str
+    ) -> AsyncIterator[str]:
+        searching_sent = False
+        last_result: dict[str, str] | None = None
+        try:
+            async for chunk, meta in graph.astream(graph_input, config, stream_mode="messages"):
+                if meta.get("langgraph_node") == "tools":
+                    if (card := card_of(chunk, STREAM_TYPES)) is not None:
+                        yield sse("result", card)
+                        last_result = last_result_of(card) or last_result
+                elif (
+                    meta.get("langgraph_node") in ASSISTANT_NODES
+                    and isinstance(chunk, AIMessageChunk)
+                    and isinstance(chunk.content, str)
+                    and chunk.content
+                ):
+                    yield sse("token", {"text": chunk.content})
+                if (
+                    not searching_sent
+                    and meta.get("langgraph_node") in ASSISTANT_NODES
+                    and isinstance(chunk, AIMessage)  # AIMessageChunk is a subclass
+                    and (getattr(chunk, "tool_call_chunks", None) or chunk.tool_calls)
+                ):
+                    searching_sent = True
+                    yield sse("status", {"phase": "searching"})
+            if (question := await open_question(graph, conversation_id)) is not None:
+                yield sse("result", question)  # the run stopped here and waits for /answer
+        except GraphRecursionError:
+            logger.warning("iteration limit hit in conversation %s", conversation_id)
+            await close_open_tool_calls(graph, config)
+            yield sse("error", {"message": LIMIT_MESSAGE})
+            return
+        except Exception:
+            logger.exception("assistant failed in conversation %s", conversation_id)
+            yield sse("error", {"message": ERROR_MESSAGE})
+            return
+        if last_result is not None:
+            index.set_last_result(conversation_id, last_result)
+        yield sse("done", {"conversation_id": conversation_id, "model": turn_kind})
+
+    @app.post("/conversations/{conversation_id}/messages")
+    async def send_message(
+        conversation_id: ConversationId, body: MessageIn, request: Request
+    ) -> StreamingResponse:
+        graph = request.app.state.graph
+        config, turn_kind = turn_config(conversation_id)
         # shortcut: small blocking SQLite writes in async handlers; use to_thread if they grow.
         index.touch(conversation_id, body.text, now_fn())
 
         async def events() -> AsyncIterator[str]:
-            searching_sent = False
-            last_result: dict[str, str] | None = None
-            try:
-                async for chunk, meta in graph.astream(
-                    {"messages": [HumanMessage(body.text)]}, config, stream_mode="messages"
-                ):
-                    if meta.get("langgraph_node") == "tools":
-                        if (card := card_of(chunk, STREAM_TYPES)) is not None:
-                            yield sse("result", card)
-                            last_result = last_result_of(card) or last_result
-                    elif (
-                        meta.get("langgraph_node") in ASSISTANT_NODES
-                        and isinstance(chunk, AIMessageChunk)
-                        and isinstance(chunk.content, str)
-                        and chunk.content
-                    ):
-                        yield sse("token", {"text": chunk.content})
-                    if (
-                        not searching_sent
-                        and meta.get("langgraph_node") in ASSISTANT_NODES
-                        and isinstance(chunk, AIMessage)  # AIMessageChunk is a subclass
-                        and (getattr(chunk, "tool_call_chunks", None) or chunk.tool_calls)
-                    ):
-                        searching_sent = True
-                        yield sse("status", {"phase": "searching"})
-            except Exception:
-                logger.exception("assistant failed in conversation %s", conversation_id)
-                yield sse("error", {"message": ERROR_MESSAGE})
-                return
-            if last_result is not None:
-                index.set_last_result(conversation_id, last_result)
-            yield sse("done", {"conversation_id": conversation_id, "model": turn_kind})
+            question = await open_question(graph, conversation_id)
+            if question is not None:
+                # A button label answers the open question; any other message closes it unsaved.
+                label_ids = {c["label"].casefold(): c["id"] for c in question["choices"]}
+                chosen = label_ids.get(body.text.casefold())
+                if chosen is not None:
+                    async for event in run_turn(graph, conversation_id, Command(resume=chosen), config, turn_kind):
+                        yield event
+                    return
+                await graph.ainvoke(Command(resume="skip"), config)
+            async for event in run_turn(
+                graph, conversation_id, {"messages": [HumanMessage(body.text)]}, config, turn_kind
+            ):
+                yield event
 
         return StreamingResponse(events(), media_type="text/event-stream")
+
+    @app.post("/conversations/{conversation_id}/answer")
+    async def answer_question(
+        conversation_id: ConversationId, body: AnswerIn, request: Request
+    ) -> StreamingResponse:
+        """Answer the open quick question with one of its choice ids; the run then continues."""
+        graph = request.app.state.graph
+        question = await open_question(graph, conversation_id)
+        if question is None:
+            raise HTTPException(status_code=409, detail="No question is waiting.")
+        if body.choice not in {c["id"] for c in question["choices"]}:
+            raise HTTPException(status_code=422, detail="That choice was not offered.")
+        config, turn_kind = turn_config(conversation_id)
+        return StreamingResponse(
+            run_turn(graph, conversation_id, Command(resume=body.choice), config, turn_kind),
+            media_type="text/event-stream",
+        )
 
     @app.get("/conversations")
     def list_conversations(
@@ -343,7 +441,8 @@ def create_app(
                     messages.append(HistoryItem(role="shopper", text=text))
                 else:
                     messages.append(HistoryItem(role="assistant", text=text))
-        return HistoryOut(conversation_id=conversation_id, messages=messages)
+        pending = await open_question(request.app.state.graph, conversation_id)
+        return HistoryOut(conversation_id=conversation_id, messages=messages, pending_question=pending)
 
     @app.get("/memories")
     def get_memories() -> MemoriesOut:
@@ -354,6 +453,18 @@ def create_app(
                 for m in memory_store.recall()
             ]
         )
+
+    @app.patch("/memories/{memory_id}")
+    def move_memory(memory_id: int, body: MemoryMoveIn) -> MemoryOut:
+        """A correction: move a memory to the scope it really belongs at."""
+        subject = resolve_subject(catalog, body.scope, body.subject)
+        if subject is None:
+            raise HTTPException(status_code=422, detail="Unknown or missing category or product.")
+        moved = memory_store.move(memory_id, body.scope, subject)
+        if moved is None:
+            raise HTTPException(status_code=404, detail="No such memory.")
+        return MemoryOut(id=moved.id, scope=moved.scope, subject=moved.subject, text=moved.text,
+                         confidence=moved.confidence, saved_at=stamp(moved.saved_at))
 
     @app.delete("/memories/{memory_id}", status_code=204)
     def delete_memory(memory_id: int) -> Response:

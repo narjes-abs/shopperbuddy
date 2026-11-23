@@ -8,8 +8,9 @@ machine, and run metadata (which holds the model object) is not sent.
 
 from __future__ import annotations
 
+import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from langchain_core.callbacks import BaseCallbackHandler
@@ -51,3 +52,47 @@ def make_tracer(env: Mapping[str, str]) -> BaseCallbackHandler | None:
         return None
     client = Client(api_key=key, anonymizer=redact, hide_metadata=True)
     return LangChainTracer(client=client, project_name=PROJECT)
+
+
+_installed = False
+_previous_factory: Callable[..., logging.LogRecord] | None = None
+
+
+class _RedactingRecord(logging.LogRecord):
+    """A record whose formatted message is redacted. `msg` and `args` stay as they were, so
+    formatters that read `args` (uvicorn's access log) and a wrong format string behave as
+    they do without redaction."""
+
+    def getMessage(self) -> str:
+        return str(redact(super().getMessage()))
+
+
+def install_log_redaction() -> None:
+    """Redact emails, phone numbers and key-like tokens in every log record, at creation.
+
+    A record factory (not a filter) so records of child loggers and of libraries are covered
+    too, whichever handler writes them. The traceback of `logger.exception` is formatted and
+    redacted here too, because handlers would format it later, unredacted.
+    """
+    global _installed, _previous_factory
+    if _installed:
+        return
+    _installed = True
+    previous = _previous_factory = logging.getLogRecordFactory()
+
+    def factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
+        record = previous(*args, **kwargs)
+        record.__class__ = _RedactingRecord
+        if record.exc_info and record.exc_info[0] is not None:
+            record.exc_text = redact(logging.Formatter().formatException(record.exc_info))
+        return record
+
+    logging.setLogRecordFactory(factory)
+
+
+def uninstall_log_redaction() -> None:
+    """Put the record factory back as it was before `install_log_redaction` (tests use it)."""
+    global _installed, _previous_factory
+    if _installed and _previous_factory is not None:
+        logging.setLogRecordFactory(_previous_factory)
+    _installed, _previous_factory = False, None

@@ -39,11 +39,15 @@ Conversations survive a restart: they are stored in `data/threads.sqlite`, and t
 |---|---|---|
 | `POST` | `/conversations/{id}/messages` with `{"text": "..."}` | `text/event-stream`: one `status` event (`{"phase": "searching"}`) when a tool starts, a `result` event per result card (JSON, or `type: "none"` when nothing matched), then `token` events, then `done` (or `error`) |
 | `GET` | `/conversations?limit=` | the newest conversations first `{id, title, updated_at, last_result, about}`; `limit` 1 to 50 (default 20), else 422 |
-| `GET` | `/conversations/{id}` | the conversation's items `{role, text, card}` (cards come back with `text` "") |
+| `GET` | `/conversations/{id}` | the conversation's items `{role, text, card}` (cards come back with `text` ""), and `pending_question`: the open quick question card, else null |
+| `POST` | `/conversations/{id}/answer` with `{"choice": "<choice id>"}` | answers the open quick question (card `kind: "memory"`, `assumed` says what was assumed, `choices: [{id, label}]` with ids `profile`, `category`, `product` or `skip`) and streams the rest of the reply like `/messages`; no open question 409, a choice not offered 422. Sending a choice's label as a message does the same; any other message closes the question unsaved |
 | `GET` | `/suggestions` | the Home chips `{suggestions: [{id, label, text}]}`, at most 4, built from the catalog and the profile: one Deal search example (the product with the largest saving), then one `Help me choose <category>` per category, largest first; `label` equals `text`; an item over 40 characters is left out |
 | `GET` | `/products/{id}` | one catalog product for today's profile: `{product, deal, offers, benefits, prompts}`; every shop with its total cost (cheapest first), each deal or discount that applies with `held` and `applied`; unknown id 404, an id that is not `[a-z0-9-]{1,64}` 422 |
 | `GET` | `/profile` | assumption level, held discounts, `available_benefits`, country and currency |
-| `PUT` | `/profile` | any of `assumption_level` (1 to 5), `held_benefit_ids`, `benefits_answered`; unknown ids give 422 |
+| `PUT` | `/profile` | any of `assumption_level` (1 ask first, 3 balanced, 5 just pick; 2 and 4 in between; the client's field, 422 outside 1 to 5). The assistant asks one quick question instead of saving a fact whose confidence is below 0.8, 0.6, 0.4, 0.2 or 0.0 for levels 1 to 5. Also any of, `held_benefit_ids`, `benefits_answered`; unknown ids give 422 |
+| `GET` | `/memories` | remembered facts `{items: [{id, scope, subject, text, confidence, saved_at}]}` |
+| `PATCH` | `/memories/{id}` with `{"scope", "subject"}` | a correction: moves the memory to another scope (`subject` is the category or product id, empty for profile); same fact there already: merged; 404 unknown id, 422 unknown subject |
+| `DELETE` | `/memories/{id}` | deletes it from memory, not from past chats; 204, or 404 |
 | `GET` | `/models` | `{active: {id, label, backend}, choices: [...], panel}`; `choices` is empty unless `[developer] panel = true` |
 | `PUT` | `/models/active` with `{"id": "..."}` | switches the model after the model check passes: 200 `{active, check}`, 409 the failed check, 404 id not on the list, 403 panel off |
 | `GET` | `/health` | `{"status": "ok", "model": "demo" \| "openrouter", "model_id": "..."}` |

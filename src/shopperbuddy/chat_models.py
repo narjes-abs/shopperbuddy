@@ -29,6 +29,7 @@ REPLY_BY_CARD = {
     "unknown_metric": "I cannot judge by that. Keep at least one of the metrics from the last list.",
     "compare": "Here are the best fits from the sample catalog. Tap a card for details.",
 }
+FAILED_REPLY = "I could not complete that step, so I will not guess. Please try again in a moment."
 OFF_REPLY = "That step is switched off in this setup."
 NONE_REPLY = "I could not find that in the sample catalog. Try a product like the Sony headphones."
 OTHER_REPLY = (
@@ -128,6 +129,8 @@ def demo_step(messages: Sequence[BaseMessage], catalog: Catalog) -> AIMessage:
                 break
             switched_off = switched_off or m.status == "error"
             batch.append(_card(m))
+        if any(c.get("type") == "tool_failed" for c in batch):
+            return AIMessage(content=FAILED_REPLY)
         if switched_off:
             return AIMessage(content=OFF_REPLY)
         types = {str(c.get("type")) for c in batch}

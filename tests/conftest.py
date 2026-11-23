@@ -22,6 +22,14 @@ from shopperbuddy.api import create_app
 from shopperbuddy.catalog import load_catalog
 from shopperbuddy.chat_models import DemoChatModel
 from shopperbuddy.config import Settings
+from shopperbuddy.tracing import uninstall_log_redaction
+
+
+@pytest.fixture(autouse=True)
+def _restore_log_factory() -> Iterator[None]:
+    """`create_app` installs log redaction process-wide; undo it after every test."""
+    yield
+    uninstall_log_redaction()
 
 
 def tool_call(name: str, args: dict[str, Any], call_id: str = "call-1") -> AIMessage:

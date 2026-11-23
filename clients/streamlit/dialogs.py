@@ -13,8 +13,6 @@ import streamlit as st
 from api_client import API_DOWN, ApiClient
 from cards_view import day_month, money, weekday
 
-LEVEL_KEY = "settings-level"
-
 
 def signed_money(amount: str, currency: str) -> str:
     """"-20.00" -> "-€20.00"; the sign goes before the symbol."""
@@ -51,9 +49,8 @@ def details_html(card: dict[str, Any], reason: str | None) -> str:
     ]
     if others:
         parts.append("<div><b>Other shops</b></div>" + "".join(others))
-    parts.append(
-        f'<div class="sb-next">Prices from the sample catalog, found {day_month(best["found_on"])}</div>'
-    )
+    source = "Prices from the sample catalog, found" if card.get("sample") else "Prices found"
+    parts.append(f'<div class="sb-next">{source} {day_month(best["found_on"])}</div>')
     return "".join(parts)
 
 
@@ -88,9 +85,6 @@ def render_settings(client: ApiClient, model_kind: str = "") -> None:
     profile = client.get_profile()
     benefits = {b["id"]: b for b in profile["available_benefits"]}
     held = [i for i in profile["held_benefit_ids"] if i in benefits]
-    level = st.slider("Assumption level", 1, 5, profile["assumption_level"], key=LEVEL_KEY)
-    st.caption("1 = Ask me more · 5 = Assume more")
-
     st.markdown("**Remembered discounts**")
     if not held:
         st.caption("None yet.")
@@ -115,7 +109,7 @@ def render_settings(client: ApiClient, model_kind: str = "") -> None:
         chosen = held + added
         # Holding a discount answers the quick question; saving none leaves the answer as it was.
         answered = {"benefits_answered": True} if chosen else {}
-        if save_profile(client, assumption_level=level, held_benefit_ids=chosen, **answered):
+        if save_profile(client, held_benefit_ids=chosen, **answered):
             st.rerun()
 
 

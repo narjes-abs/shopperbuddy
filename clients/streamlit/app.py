@@ -11,6 +11,7 @@ import httpx
 import mascot
 import streamlit as st
 from api_client import API_DOWN, CONVERSATION_ID, MAX_TEXT, ApiClient, api_url_from_env, reply_tokens
+from assumption import close_after_choice, render_control
 from cards_view import render_card
 from continue_view import MAX_ROWS, row_label
 from dialogs import settings_dialog
@@ -186,7 +187,11 @@ def main() -> None:
     if view == "history":
         render_history(client, params.get("from", ""))
         st.stop()
-    typed = st.chat_input("Ask anything", max_chars=MAX_TEXT)
+    # Streamlit's chat input cannot hold other controls, so the mode control shares the bottom bar above it.
+    with st.bottom:
+        render_control(client)
+        typed = st.chat_input("Ask anything", max_chars=MAX_TEXT)
+    close_after_choice()
     home = st.empty()
     starter = None
     if view == "home" and not typed:

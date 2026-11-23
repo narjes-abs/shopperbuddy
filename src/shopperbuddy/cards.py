@@ -63,6 +63,7 @@ class DealCard:
     currency: str
     saving: Decimal = Decimal("0")
     big_saving: bool = False
+    sample: bool = False  # follows Catalog.sample
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -80,7 +81,7 @@ class DealCard:
             "currency": self.currency,
             "saving": _money(pricing.display_saving(self.saving)),
             "big_saving": self.big_saving,
-            "sample": True,
+            "sample": self.sample,
         }
 
 
@@ -138,6 +139,7 @@ class CompareCard:
     metrics: tuple[str, ...]
     items: tuple[CompareItem, ...]
     currency: str
+    sample: bool = False  # follows Catalog.sample
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -147,7 +149,7 @@ class CompareCard:
             "metrics": list(self.metrics),
             "items": [i.to_json() for i in self.items],
             "currency": self.currency,
-            "sample": True,
+            "sample": self.sample,
         }
 
 

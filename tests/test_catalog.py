@@ -115,6 +115,7 @@ def test_deal_card_serialises_money_as_two_decimal_strings() -> None:
         runner_up=None,
         others=(),
         currency="EUR",
+        sample=True,
     )
 
     data = json.loads(json.dumps(card.to_json()))
@@ -149,6 +150,7 @@ def test_compare_card_serialises_items_and_budget() -> None:
         runner_up=None,
         others=(),
         currency="EUR",
+        sample=True,
     )
     card = CompareCard(
         need="flight",
@@ -167,6 +169,7 @@ def test_compare_card_serialises_items_and_budget() -> None:
             ),
         ),
         currency="EUR",
+        sample=True,
     )
 
     data = json.loads(json.dumps(card.to_json()))

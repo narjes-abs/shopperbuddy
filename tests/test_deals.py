@@ -261,3 +261,20 @@ def test_without_configured_defaults_every_metric_of_the_category_counts(catalog
     card = discover(catalog, "headphones", None, ANSWERED, TODAY)
     assert card is not None
     assert card.metrics == ("noise cancelling", "battery life", "comfort")
+
+
+def test_sample_flag_follows_the_catalog(catalog: Catalog) -> None:
+    from dataclasses import replace
+
+    from shopperbuddy.deals import product_detail
+
+    real = replace(catalog, sample=False)
+    assert catalog.sample is True
+    for cat, expected in ((catalog, True), (real, False)):
+        deal = deal_search(cat, "Sony WH-1000XM5", ANSWERED, TODAY)
+        assert isinstance(deal, DealCard)
+        assert deal.to_json()["sample"] is expected
+        compare = discover(cat, "Headphones for flights", Decimal("300"), ANSWERED, TODAY)
+        assert compare is not None and compare.to_json()["sample"] is expected
+        detail = product_detail(cat, "sony-wh1000xm5", ANSWERED, TODAY)
+        assert detail is not None and detail.to_json()["deal"]["sample"] is expected
