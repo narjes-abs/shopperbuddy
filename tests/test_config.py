@@ -265,3 +265,10 @@ def test_shipped_config_defaults_name_real_metrics_of_each_category() -> None:
     for category, ids in settings.default_metrics.items():
         known = cast("dict[str, object]", catalog.categories[category]["metrics"])
         assert set(ids) <= set(known)
+
+
+def test_repr_and_str_of_settings_never_show_the_api_key(tmp_path: Path) -> None:
+    settings = load_settings(write_config(tmp_path), env={"OPENROUTER_API_KEY": "sk-secret-value-123"})
+    assert settings.model_api_key == "sk-secret-value-123"  # still usable by the model client
+    assert "sk-secret-value-123" not in repr(settings)
+    assert "sk-secret-value-123" not in str(settings)

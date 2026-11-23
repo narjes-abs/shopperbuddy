@@ -73,6 +73,11 @@ Run it before you rely on a model and before the live-model suite. It makes two 
 | `no_tool_call` | The model did not call the `ping` tool, so it could not search |
 | `error` | Any other failure; the message is not shown because it may echo the key |
 
+## Tool switches and LangSmith tracing
+
+- **Tool switches:** the `[tools]` table in `config/shopperbuddy.toml` has one flag per tool (all `true`). A tool set to `false` is not offered to the model and never runs, even if the model asks for it. A name that is not a tool stops startup with an error naming `tools.<name>`. The Demo model does not adapt: switching off a tool it needs (such as `get_product`) ends its flow with the no-match reply.
+- **LangSmith tracing:** off by default. It is on only when `LANGSMITH_API_KEY` is set in the environment or `.env` (no other LangSmith variable switches it on). A trace shows the router and its goal, each tool call with its result, and the model calls, in the project `shopperbuddy`. Emails, phone numbers and key-like tokens are replaced before anything is sent, and run metadata is not sent. Tests never trace.
+
 ## Live-model tests
 
 `tests/test_live_model.py` runs a Deal search, a Discovery and a no-match conversation against the real model through OpenRouter. It checks behaviour, not wording: the total comes from code, the reply invents no price, a deal shows its arrival date, a list holds only catalog products. It is skipped by default (no network, no key needed), so `uv run pytest -q` stays offline. Run it on demand, for example before a milestone, after a prompt or model change, and before the review; it costs a few model calls:

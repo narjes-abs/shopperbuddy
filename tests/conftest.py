@@ -117,3 +117,9 @@ def api_url(tmp_path: Path) -> Iterator[str]:
     yield url
     server.should_exit = True
     thread.join(timeout=10)
+
+
+@pytest.fixture(autouse=True)
+def no_langsmith_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A developer's LangSmith key must never make a test send traces."""
+    monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)

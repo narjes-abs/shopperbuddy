@@ -59,6 +59,21 @@ headphones = ["noise_cancel", "comfort", "battery_h"]
 "running shoes" = ["cushioning", "responsiveness", "durability"]
 laptops = ["performance", "battery_h", "portability"]
 
+# Switch a tool off with false: it is then not offered to the model and never run. Every tool
+# is on by default; a name that is not a tool is an error at startup. Tracing with LangSmith is
+# not here: it is on only when LANGSMITH_API_KEY is set in the environment (see the README).
+[tools]
+get_product = true
+get_cached_deal = true
+get_offers = true
+get_price_history = true
+get_deals = true
+get_shop_benefits = true
+compute_total_cost = true
+save_deal = true
+search_products = true
+deal_search = true
+
 # A cached deal is reused for this many hours after it was found (0 = never reuse).
 # A price older than price_stale_days days gets a warning on the card (0 = any older price).
 [cache]

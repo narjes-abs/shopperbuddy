@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -19,6 +20,8 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from shopperbuddy.agent import build_graph
+from langchain_core.callbacks import BaseCallbackHandler
+from shopperbuddy.deals import check_default_metrics
 from shopperbuddy.catalog import Catalog, load_catalog
 from shopperbuddy.chat_models import ModelKind, make_chat_model
 from shopperbuddy.config import Settings, load_settings
@@ -33,7 +36,8 @@ from shopperbuddy.models import ModelFactory, ModelRegistry, UnknownModel, defau
 from shopperbuddy.pricing import SavingThresholds
 from shopperbuddy.profile import MAX_LEVEL, MIN_LEVEL, Profile, ProfileStore
 from shopperbuddy.suggestions import build_suggestions
-from shopperbuddy.tools import make_tools
+from shopperbuddy.tools import check_tool_switches, make_tools
+from shopperbuddy.tracing import make_tracer
 
 logger = logging.getLogger(__name__)
 
@@ -154,6 +158,7 @@ def create_app(
     model_factory: ModelFactory | None = None,
     today_fn: Callable[[], date] = date.today,
     catalog: Catalog | None = None,
+    tracer: BaseCallbackHandler | None = None,
 ) -> FastAPI:
     """Build the app. With no model given, `make_chat_model(settings)` picks one.
 
@@ -163,6 +168,9 @@ def create_app(
     logging.getLogger("aiosqlite").setLevel(logging.WARNING)
     settings = settings or load_settings()
     catalog = catalog or load_catalog()
+    check_default_metrics(catalog, settings.default_metrics)
+    check_tool_switches(settings.tools_enabled)
+    tracer = tracer or make_tracer(os.environ)
     if model is None:
         model, model_kind = make_chat_model(settings, catalog)
     kind: ModelKind = model_kind or "demo"
@@ -228,6 +236,7 @@ def create_app(
             settings.deal_fresh_hours,
             settings.price_stale_days,
             settings.default_metrics,
+            settings.tools_enabled,
         )
         async with AsyncSqliteSaver.from_conn_string(str(settings.threads_path)) as saver:
             app.state.graph = build_graph(chat_model, saver, settings.system_prompt, tools, route=True)
@@ -246,6 +255,8 @@ def create_app(
             "configurable": {"thread_id": conversation_id, "model": turn_model},
             "recursion_limit": settings.iteration_limit,
         }
+        if tracer is not None:
+            config["callbacks"] = [tracer]
 
         # shortcut: small blocking SQLite writes in async handlers; use to_thread if they grow.
         index.touch(conversation_id, body.text, now_fn())

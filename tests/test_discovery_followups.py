@@ -111,3 +111,50 @@ def test_the_tool_tells_the_agent_which_metrics_each_category_has(tmp_path: Path
     search = next(t for t in tools if t.name == "search_products")
     assert "headphones: noise cancelling, battery life, comfort" in search.description
     assert "laptops: performance, battery life, portability" in search.description
+
+
+def test_after_a_refusal_the_last_list_is_still_there_to_change(tmp_path: Path) -> None:
+    with demo_client(tmp_path) as client:
+        post(client, "Headphones for flights")
+        post(client, "Drop battery life")
+        post(client, "Without noise cancelling")  # refused: it is the last metric
+        (card,) = results(post(client, "Add comfort"))
+    assert card["type"] == "compare"
+    assert card["metrics"] == ["noise cancelling", "comfort"]
+
+
+def test_router_note_about_the_list_survives_a_refusal() -> None:
+    import json
+
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+    from shopperbuddy.agent import LIST_NOTE, classifier_input
+
+    messages = [
+        HumanMessage("headphones"),
+        ToolMessage(json.dumps({"type": "compare"}), tool_call_id="1"),
+        AIMessage("here"),
+        HumanMessage("drop comfort"),
+        ToolMessage(json.dumps({"type": "unknown_metric"}), tool_call_id="2"),
+        AIMessage("cannot"),
+        HumanMessage("add comfort"),
+    ]
+    assert [m.content for m in classifier_input(messages)] == [LIST_NOTE, "add comfort"]
+
+
+def test_a_default_metric_the_catalog_lacks_is_a_config_error_at_startup(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from test_api import make_settings
+
+    from shopperbuddy.api import create_app
+    from shopperbuddy.catalog import load_catalog
+    from shopperbuddy.chat_models import DemoChatModel
+
+    for bad, setting in [
+        ({"headphones": ("colour",)}, r"discovery\.default_metrics\.headphones.*colour"),
+        ({"garden hoses": ("comfort",)}, r"discovery\.default_metrics\.garden hoses"),
+    ]:
+        settings = replace(make_settings(tmp_path), default_metrics=bad)
+        with pytest.raises(ValueError, match=setting):
+            create_app(settings, DemoChatModel(catalog=load_catalog()), "demo")

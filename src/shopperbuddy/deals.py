@@ -207,6 +207,19 @@ class UnknownMetric(ValueError):
         self.available = tuple(available)
 
 
+def check_default_metrics(catalog: Catalog, default_metrics: Mapping[str, Sequence[str]]) -> None:
+    """Raise a ValueError naming the setting when the config names a category or metric id the
+    catalog lacks (so a typo fails at startup, not in the middle of a turn)."""
+    for category, ids in default_metrics.items():
+        setting = f"[discovery.default_metrics] {category} (discovery.default_metrics.{category})"
+        if category not in catalog.categories:
+            raise ValueError(f"{setting}: the catalog has no category '{category}'")
+        known = cast("dict[str, object]", catalog.categories[category]["metrics"])
+        missing = [i for i in ids if i not in known]
+        if missing:
+            raise ValueError(f"{setting}: the catalog has no metric {missing} for '{category}'")
+
+
 def _all_metrics(catalog: Catalog, category: str) -> list[_Metric]:
     defs = cast("dict[str, dict[str, object]]", catalog.categories[category]["metrics"])
     return [

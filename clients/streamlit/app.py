@@ -113,6 +113,12 @@ def render_home(client: ApiClient) -> str | None:
         if st.button("Settings", key="home-settings", help="Settings", width="content"):
             st.session_state["open_settings"] = True
             st.rerun()
+    # The page opens at the top, so Buddy's head is never scrolled out of sight.
+    st.html(
+        "<script>for (const ms of [0, 300, 900, 1800])"
+        " setTimeout(() => document.querySelector('.stMain')?.scrollTo(0, 0), ms)</script>",
+        unsafe_allow_javascript=True,
+    )
     promise = "" if recent else f"<p>{PROMISE}</p>"
     st.markdown(
         f'<div class="sb-home">{mascot.render(MascotState.GREET, 120, live=True)}'

@@ -16,7 +16,9 @@ SWITCH = "SHOPPERBUDDY_LIVE"
 KEY = "OPENROUTER_API_KEY"
 
 _AMOUNT = r"(\d+(?:[.,]\d{1,2})?)"
-_MONEY = re.compile(rf"(?:€|EUR)\s*{_AMOUNT}|{_AMOUNT}\s*(?:€|EUR|euros?)\b", re.IGNORECASE)
+_MONEY = re.compile(
+    rf"(?:€|EUR)\s*{_AMOUNT}|{_AMOUNT}\s*(?:€|EUR|euros?)\b|\b(\d+[.,]\d{{2}})\b", re.IGNORECASE
+)  # a number beside a currency, or any bare amount with two decimals
 
 
 def live_skip_reason(env: Mapping[str, str]) -> str | None:
@@ -47,9 +49,9 @@ def _strings(value: Any) -> Iterator[str]:
 
 
 def invented_prices(text: str, card: Mapping[str, Any]) -> list[str]:
-    """Amounts (a number beside €, EUR or euro) in `text` that appear nowhere in `card`."""
+    """Amounts in `text` (beside €, EUR or euro, or bare with two decimals) not found in `card`."""
     known = {n for s in _strings(card) if (n := _number(s)) is not None}
-    found = [m.group(1) or m.group(2) for m in _MONEY.finditer(text)]
+    found = [next(g for g in m.groups() if g) for m in _MONEY.finditer(text)]
     return [f for f in found if _number(f) not in known]
 
 

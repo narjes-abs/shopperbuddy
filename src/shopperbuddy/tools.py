@@ -41,6 +41,11 @@ GOAL_TOOLS: dict[str, tuple[str, ...]] = {
     "discover": ("search_products",),
 }
 
+# Every tool the config can switch on or off (`[tools]`).
+TOOL_NAMES: frozenset[str] = frozenset(n for names in GOAL_TOOLS.values() for n in names) | {
+    "deal_search"
+}
+
 # Result types of the steps before the card: never streamed as results, never history cards.
 STEP_TYPES = {"unknown_metric", "product", "offers", "deals", "benefits", "cache_miss", "saved", "price_history"}
 
@@ -54,6 +59,15 @@ SEARCH_HELP = (
 NOT_FOUND = {"type": "none", "message": "Not in the sample catalog."}
 
 
+def check_tool_switches(tools_enabled: Mapping[str, bool]) -> None:
+    """Raise a ValueError naming the setting when `[tools]` names a tool that does not exist."""
+    for name in tools_enabled:
+        if name not in TOOL_NAMES:
+            raise ValueError(
+                f"[tools] {name} (tools.{name}) is not a tool; known: {', '.join(sorted(TOOL_NAMES))}"
+            )
+
+
 def make_tools(
     catalog: Catalog,
     profile_store: ProfileStore,
@@ -64,6 +78,7 @@ def make_tools(
     fresh_hours: int = 24,
     stale_after_days: int = 3,
     default_metrics: Mapping[str, Sequence[str]] = MappingProxyType({}),
+    tools_enabled: Mapping[str, bool] = MappingProxyType({}),
 ) -> list[BaseTool]:
     """The tools. The profile is read at call time, so changes apply at once.
 
@@ -71,6 +86,8 @@ def make_tools(
     default a cache in the profile's SQLite file. `now_fn` is the clock for the cache, `today_fn`
     for price dates. Prices of a sample catalog are reference data and never count as stale.
     """
+
+    check_tool_switches(tools_enabled)
 
     @tool("deal_search")
     def deal_search_tool(product: str) -> str:
@@ -239,7 +256,7 @@ def make_tools(
         ]
         return json.dumps({"type": "price_history", "product_id": product_id, "points": points})
 
-    return [
+    everything = [
         get_cached_deal_tool,
         save_deal_tool,
         get_price_history_tool,
@@ -251,3 +268,4 @@ def make_tools(
         deal_search_tool,
         search_products_tool,
     ]
+    return [t for t in everything if tools_enabled.get(t.name, True)]

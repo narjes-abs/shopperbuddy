@@ -43,7 +43,7 @@ class Settings:
     iteration_limit: int
     threads_path: Path
     app_path: Path
-    model_api_key: str | None
+    model_api_key: str | None = field(repr=False)  # a secret: never in repr or logs
     big_saving_share: Decimal = Decimal("0.15")
     big_saving_amount: Decimal = Decimal("50")
     runner_up_margin: Decimal = Decimal("30")
@@ -54,6 +54,7 @@ class Settings:
     price_stale_days: int = 3
     # Metric ids Discovery judges a category by when the need names none (see `[discovery]`).
     default_metrics: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    tools_enabled: Mapping[str, bool] = field(default_factory=dict)
 
 
 def _default_metrics(table: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
@@ -69,6 +70,13 @@ def _default_metrics(table: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
             raise ValueError(f"{setting} must be a list of distinct metric ids")
         result[category] = tuple(ids)
     return result
+
+
+def _tool_flags(table: Mapping[str, Any]) -> dict[str, bool]:
+    for name, flag in table.items():
+        if not isinstance(flag, bool):
+            raise ValueError(f"[tools] {name} (tools.{name}) must be true or false")
+    return dict(table)
 
 
 def _require(table: Mapping[str, Any], section: str, key: str) -> Any:
@@ -163,5 +171,6 @@ def load_settings(path: Path | None = None, env: Mapping[str, str] | None = None
         developer_panel=bool(table.get("developer", {}).get("panel", False)),
         deal_fresh_hours=_cache_count(table.get("cache", {}), "deal_fresh_hours", 24),
         price_stale_days=_cache_count(table.get("cache", {}), "price_stale_days", 3),
+        tools_enabled=_tool_flags(table.get("tools", {})),
         default_metrics=_default_metrics(table.get("discovery", {}).get("default_metrics", {})),
     )

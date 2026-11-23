@@ -48,6 +48,9 @@ def test_skip_reason_never_contains_the_key() -> None:
         ("Saves you 21.01 euro", ["21.01"]),
         ("Ships in 3 days", []),  # not a price: no currency sign or "euro/EUR" next to it
         ("Price: €0.01", ["0.01"]),
+        ("The total is 249.99 at AudioHub.", ["249.99"]),  # no currency sign
+        ("The total is 268,99 at AudioHub.", []),
+        ("Ships on 2026-11-24, in 3 days", []),  # a date and a count are not prices
     ],
 )
 def test_prices_in_the_reply_must_come_from_the_card(text: str, invented: list[str]) -> None:

@@ -73,7 +73,8 @@ def classifier_input(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
     if latest_tool is not None and messages.index(latest_tool) > messages.index(last_human) - 3:
         try:
             kind = json.loads(str(latest_tool.content)).get("type")
-            answers_question, answers_list = kind == "question", kind == "compare"
+            answers_question = kind == "question"
+            answers_list = kind in {"compare", "unknown_metric"}
         except (ValueError, AttributeError):
             pass
     note = [SystemMessage(QUESTION_NOTE)] if answers_question else []

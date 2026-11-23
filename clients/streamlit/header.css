@@ -59,25 +59,27 @@
   width: min(100%, 736px);
   box-sizing: border-box;
   padding: 0 var(--sb-space-md);
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
   gap: var(--sb-space-sm);
   z-index: 101;
-  /* Fade the right edge: the cue that more chips scroll in from the side. */
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
-  padding-right: 40px;
 }
-.st-key-home-chips::-webkit-scrollbar { display: none; }
 .st-key-home-chips > * { flex: none; width: auto; }
-/* The fixed chip row must not cover the last recent-chat row on a short screen. */
-[data-testid="stMainBlockContainer"]:has(.st-key-home-chips) { padding-bottom: 48px; }
+/* Phone width: a two by two grid, all four chips visible, long text wraps inside its chip. */
+@media (max-width: 480px) {
+  .st-key-home-chips { display: grid; grid-template-columns: 1fr 1fr; padding-top: 14px; padding-bottom: 6px; background: linear-gradient(to bottom, transparent, var(--sb-bg) 14px); }
+  .st-key-home-chips > * { width: 100%; min-width: 0; display: flex; }
+  .st-key-home-chips [data-testid="stElementContainer"], .st-key-home-chips [data-testid="stButton"] { display: flex; width: 100%; }
+  .st-key-home-chips > :has(.sb-try) { display: none; }
+  .st-key-home-chips button { width: 100%; height: 48px; min-height: 48px; padding: 4px 10px; text-align: center; border-radius: var(--sb-radius-md); }
+  .st-key-home-chips button p { white-space: normal; line-height: 1.25; }
+}
+/* The fixed chip rows (two lines) must not cover the last recent-chat row when the page scrolls. */
+[data-testid="stMainBlockContainer"]:has(.st-key-home-chips) { padding-top: 2.5rem; padding-bottom: 130px; }
 .st-key-home-chips button {
   min-height: 34px;
-  padding: 0 var(--sb-space-md);
+  padding: 0 10px;
   border-radius: var(--sb-radius-pill);
-  font-size: 13px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .sb-try { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--sb-muted); }
@@ -102,3 +104,9 @@
 }
 .st-key-history-new-chat button p { color: var(--sb-accent-fg); }
 .st-key-history-new-chat { margin-bottom: var(--sb-space-md); }
+
+/* A shorter phone screen: a smaller Buddy and tighter spacing keep the first rows above the fixed chips. */
+@media (max-height: 900px) {
+  .sb-home .gb { width: 80px; height: 80px; }
+  .sb-home { gap: var(--sb-space-sm); padding-top: var(--sb-space-md); padding-bottom: var(--sb-space-sm); }
+}

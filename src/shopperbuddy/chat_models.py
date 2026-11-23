@@ -58,8 +58,14 @@ _PICK_WORDS = ("best one", "best fit", "first one", "top one", "that one", "this
 
 
 def _latest_compare(messages: Sequence[BaseMessage]) -> dict[str, Any] | None:
-    card = _latest_card(messages[:-1])
-    return card if card is not None and card.get("type") == "compare" else None
+    """The newest list shown, looking past refusals (`unknown_metric`) and `saved` notes."""
+    for m in reversed(messages[:-1]):
+        if isinstance(m, ToolMessage) and (card := _card(m)).get("type") not in {
+            "saved",
+            "unknown_metric",
+        }:
+            return card if card.get("type") == "compare" else None
+    return None
 
 
 def _changed_metrics(
