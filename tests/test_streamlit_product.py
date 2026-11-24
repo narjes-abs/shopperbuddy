@@ -171,12 +171,12 @@ def test_deal_card_link_opens_the_product_page_and_back_returns_to_the_chat(
     assert "How the total is made" not in page_text(at)
 
 
-def test_details_on_the_first_compare_tile_opens_that_product(
+def test_a_tap_on_the_first_compare_tile_opens_that_product(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = run_app(api_url, monkeypatch)
     at.chat_input[0].set_value("Headphones for flights under €300").run()
-    at = click(at, "Details ›")
+    at = click(at, "Open Sennheiser Momentum 4")
     assert not at.exception
     assert at.query_params["p"] == "sennheiser-momentum-4" and at.query_params["from"] == "chat"
     assert "Sennheiser Momentum 4" in page_text(at)

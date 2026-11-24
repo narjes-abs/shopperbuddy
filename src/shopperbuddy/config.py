@@ -13,12 +13,14 @@ from typing import Any, Literal
 
 from dotenv import load_dotenv
 
+from shopperbuddy.budget import TurnBudget
+
 # Relative to the working directory (the repo root for scripts/dev.sh and scripts/servers.sh).
 DEFAULT_CONFIG = Path("config") / "shopperbuddy.toml"
 
 
-Backend = Literal["demo", "openrouter"]
-BACKENDS: tuple[str, ...] = ("demo", "openrouter")
+Backend = Literal["demo", "openrouter", "claude_cli"]
+BACKENDS: tuple[str, ...] = ("demo", "openrouter", "claude_cli")
 
 
 @dataclass(frozen=True)
@@ -94,6 +96,7 @@ class Settings:
     runner_up_margin: Decimal = Decimal("30")
     model_check_timeout_s: float = 15.0
     model_choices: tuple[ModelChoice, ...] = ()
+    model_start: str | None = None  # `[model] start`: the id of the choice to start with
     developer_panel: bool = False
     deal_fresh_hours: int = 24
     price_stale_days: int = 3
@@ -101,6 +104,11 @@ class Settings:
     default_metrics: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     tools_enabled: Mapping[str, bool] = field(default_factory=dict)
     trends: TrendSettings = field(default_factory=TrendSettings)
+    budget: TurnBudget = field(default_factory=TurnBudget)
+
+    @property
+    def start_choice(self) -> ModelChoice | None:
+        return next((c for c in self.model_choices if c.id == self.model_start), None)
 
 
 def _default_metrics(table: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
@@ -260,6 +268,22 @@ def _cache_count(cache: Mapping[str, Any], key: str, default: int) -> int:
     return value
 
 
+def _budget(table: Mapping[str, Any]) -> TurnBudget:
+    defaults = TurnBudget()
+    unknown = set(table) - set(TurnBudget.__dataclass_fields__)
+    if unknown:
+        raise ValueError(f"[budget] has unknown keys: {', '.join(sorted(unknown))}")
+    values: dict[str, Any] = {}
+    for key in TurnBudget.__dataclass_fields__:
+        value = table.get(key, getattr(defaults, key))
+        if isinstance(value, bool) or not isinstance(value, int | float) or value < 1:
+            raise ValueError(f"[budget] {key} (budget.{key}) must be a number, 1 or more")
+        if key != "turn_timeout_s" and not isinstance(value, int):
+            raise ValueError(f"[budget] {key} (budget.{key}) must be a whole number")
+        values[key] = float(value) if key == "turn_timeout_s" else value
+    return TurnBudget(**values)
+
+
 def _choices(raw: Any) -> tuple[ModelChoice, ...]:
     choices = []
     for entry in raw or []:
@@ -273,6 +297,13 @@ def _choices(raw: Any) -> tuple[ModelChoice, ...]:
             )
         choices.append(ModelChoice(str(entry["id"]), str(entry["label"]), entry["backend"]))
     return tuple(choices)
+
+
+def _start(model: Mapping[str, Any], choices: tuple[ModelChoice, ...]) -> str | None:
+    start = model.get("start")
+    if start is not None and start not in {c.id for c in choices}:
+        raise ValueError("[model] start (model.start) must be the id of one of the [[model.choices]]")
+    return None if start is None else str(start)
 
 
 def load_settings(path: Path | None = None, env: Mapping[str, str] | None = None) -> Settings:
@@ -299,6 +330,7 @@ def load_settings(path: Path | None = None, env: Mapping[str, str] | None = None
     if not app.is_absolute():
         app = base / app
     pricing = table.get("pricing", {})
+    choices = _choices(table["model"].get("choices"))
     return Settings(
         model_name=str(_require(table, "model", "name")),
         model_base_url=str(_require(table, "model", "base_url")),
@@ -311,11 +343,13 @@ def load_settings(path: Path | None = None, env: Mapping[str, str] | None = None
         big_saving_amount=_pricing_number(pricing, "big_saving_amount", "50"),
         runner_up_margin=_pricing_number(pricing, "runner_up_margin", "30"),
         model_check_timeout_s=_check_timeout(table["model"].get("check_timeout_s", 15)),
-        model_choices=_choices(table["model"].get("choices")),
+        model_choices=choices,
+        model_start=_start(table["model"], choices),
         developer_panel=bool(table.get("developer", {}).get("panel", False)),
         deal_fresh_hours=_cache_count(table.get("cache", {}), "deal_fresh_hours", 24),
         price_stale_days=_cache_count(table.get("cache", {}), "price_stale_days", 3),
         tools_enabled=_tool_flags(table.get("tools", {})),
         trends=_trends(table.get("trends", {})),
+        budget=_budget(table.get("budget", {})),
         default_metrics=_default_metrics(table.get("discovery", {}).get("default_metrics", {})),
     )

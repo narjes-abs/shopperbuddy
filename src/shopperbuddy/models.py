@@ -5,6 +5,7 @@ The active model lives in memory only; the config file sets the default at start
 
 from __future__ import annotations
 
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
@@ -12,7 +13,8 @@ from langchain_core.language_models import BaseChatModel
 
 from shopperbuddy.catalog import Catalog
 from shopperbuddy.chat_models import DemoChatModel, ModelKind, make_chat_model
-from shopperbuddy.config import ModelChoice, Settings
+from shopperbuddy.claude_cli import ClaudeCliChatModel
+from shopperbuddy.config import Backend, ModelChoice, Settings
 from shopperbuddy.model_check import CheckResult, check_model
 
 ModelFactory = Callable[..., BaseChatModel]  # (choice, max_retries=None)
@@ -32,18 +34,32 @@ class ActiveModel:
 
 
 def default_factory(settings: Settings, catalog: Catalog) -> ModelFactory:
-    """Builds the Demo model or an OpenRouter model for the choice's id.
+    """Builds the model a choice names, by its backend (the one table of runners).
 
     `max_retries` is 0 for the model the check probes, so a rate-limited model costs one call;
     the active model is built again with the client's default retries.
     """
+    builders: dict[Backend, Callable[[ModelChoice, int | None], BaseChatModel]] = {
+        "demo": lambda choice, retries: DemoChatModel(catalog=catalog),
+        "openrouter": lambda choice, retries: make_chat_model(
+            replace(settings, model_name=choice.id), catalog, max_retries=retries
+        )[0],
+        "claude_cli": lambda choice, retries: ClaudeCliChatModel(model=choice.id),
+    }
 
     def build(choice: ModelChoice, max_retries: int | None = None) -> BaseChatModel:
-        if choice.backend == "demo":
-            return DemoChatModel(catalog=catalog)
-        return make_chat_model(replace(settings, model_name=choice.id), catalog, max_retries=max_retries)[0]
+        return builders[choice.backend](choice, max_retries)
 
     return build
+
+
+def start_model(settings: Settings, catalog: Catalog) -> tuple[BaseChatModel, ModelKind]:
+    """The `[model] start` choice when it is the Claude CLI and `claude` is installed, else
+    `make_chat_model`'s rule (a key gives OpenRouter, no key gives Demo)."""
+    start = settings.start_choice
+    if start is not None and start.backend == "claude_cli" and shutil.which("claude"):
+        return default_factory(settings, catalog)(start), "claude_cli"
+    return make_chat_model(settings, catalog)
 
 
 class ModelRegistry:
@@ -56,6 +72,9 @@ class ModelRegistry:
         self._active = self._describe_start(kind)
 
     def _describe_start(self, kind: ModelKind) -> ActiveModel:
+        start = self._settings.start_choice
+        if start is not None and start.backend == kind:
+            return ActiveModel(start.id, start.label, kind)
         model_id = self._settings.model_name if kind == "openrouter" else "demo"
         fallback = self._settings.model_name if kind == "openrouter" else "Demo model"
         label = next((c.label for c in self._settings.model_choices if c.id == model_id), fallback)
@@ -79,7 +98,7 @@ class ModelRegistry:
         if choice.backend == "demo":  # no outside call, and it never calls `ping`
             result = SKIPPED_CHECK
             model = self._factory(choice)
-        elif not self._settings.model_api_key:
+        elif choice.backend == "openrouter" and not self._settings.model_api_key:
             return CheckResult(False, False, False, 0, "no_key")
         else:
             probe = self._factory(choice, max_retries=0)

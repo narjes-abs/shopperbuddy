@@ -11,7 +11,7 @@ import httpx
 import mascot
 import streamlit as st
 from api_client import API_DOWN, CONVERSATION_ID, MAX_TEXT, ApiClient, api_url_from_env, reply_tokens
-from assumption import close_after_choice, render_control
+from assumption import render_control
 from cards_view import render_card
 from continue_view import MAX_ROWS, row_label
 from dialogs import settings_dialog
@@ -19,6 +19,7 @@ from mascot import MascotState
 from mascot_feed import TurnFeed, ended_state, watch
 from onboarding import render_onboarding
 from product_page import render_product
+from runner import render_runner
 from trend_page import render_trend
 from trends_view import render_trends
 from views import ASKED_KEY, PENDING_KEY, avatar_label, greeting_html, route
@@ -185,7 +186,7 @@ def render_about(about: dict[str, Any], conversation_id: str) -> None:
 def main() -> None:
     st.set_page_config(page_title="ShopperBuddy", page_icon="🛒", layout="centered")
     css = "".join(
-        (Path(__file__).parent / name).read_text(encoding="utf-8") for name in ("theme.css", "header.css", "onboarding/onboarding.css")
+        (Path(__file__).parent / name).read_text(encoding="utf-8") for name in ("theme.css", "header.css", "runner.css", "onboarding/onboarding.css")
     )
     st.markdown(f"<style>{css}{mascot.page_css()}</style>", unsafe_allow_html=True)
 
@@ -220,11 +221,12 @@ def main() -> None:
     if view == "trend":
         render_trend(client, params)
         st.stop()
-    # Streamlit's chat input cannot hold other controls, so the mode control shares the bottom bar above it.
+    # Streamlit's chat input cannot hold other controls, so the two pickers share the bottom bar above it.
     with st.bottom:
-        render_control(client)
+        with st.container(horizontal=True, key="bar-pickers"):
+            render_control(client)
+            render_runner(client)
         typed = st.chat_input("Ask anything", max_chars=MAX_TEXT)
-    close_after_choice()
     home = st.empty()
     starter = None
     if view == "home" and not typed:

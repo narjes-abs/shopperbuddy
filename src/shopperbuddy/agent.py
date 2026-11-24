@@ -2,13 +2,22 @@
 
 With `route=True` (the API) a request flows like this:
 
-    START -> router -> assistant <-> tools -> END     goal "deal" or "discover": the assistant
-                   \\-> clarify -> END                  sees only that goal's tools
-                                                      goal "unclear": ask, no tools
+    START -> router -> assistant <-> tools -> finish -> END     goal "deal" or "discover": the
+                   \\-> clarify -> finish -> END                 assistant sees that goal's tools
+                                                                goal "unclear": ask, no tools
+
+The conversation state says what the conversation is about and how its last turn went: the
+router marks the turn "running", `finish` marks it "done" with an outcome. A turn still
+"running" when the next one starts was cut off (the process stopped); the next turn resumes it.
+A message the router finds unclear keeps the conversation's active goal.
 
 The router is one node. The Demo model's "classification" is its keyword rules; any other model classifies
 the request with a `Route` tool call, and a missing or invalid answer counts as "unclear".
 With `route=False` there is one assistant with every tool (no router).
+
+Every tool call is charged to the turn's budget (`configurable.spend`, see `budget.py`). Once a
+limit is hit, the tools node goes to `wrap_up`, which ends the turn with a fixed line and no model
+call. The model reads each tool result trimmed to the budget; the stored result stays whole.
 """
 
 from __future__ import annotations
@@ -16,20 +25,23 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, Literal
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.config import get_stream_writer
 from langgraph.prebuilt import ToolNode, tools_condition
-from langgraph.prebuilt.tool_node import ToolInvocationError
+from langgraph.prebuilt.tool_node import ToolCallRequest, ToolInvocationError
+from langgraph.types import Command
 from pydantic import BaseModel, ValidationError
 
-from shopperbuddy.chat_models import DemoChatModel, Goal, demo_route
+from shopperbuddy.budget import WRAP_UP_TEXT, TurnSpend, budget_hit_note, trim_for_model
+from shopperbuddy.chat_models import NOTE_TYPES, DemoChatModel, Goal, demo_route, tool_card
 from shopperbuddy.guard import neutralize
 from shopperbuddy.tools import GOAL_TOOLS
 
@@ -58,7 +70,16 @@ ROUTE_INSTRUCTION = (
 )
 CLARIFY_PROMPT = (
     "You are ShopperBuddy, a friendly shopping assistant. The shopper's request is not clear "
-    "yet. Ask one short question: which product, or what need. Do not invent products or prices."
+    "yet. Ask one short question: which product, or what need. Do not invent products or prices. "
+    "You can look products and prices up as soon as the shopper names one; never say you cannot."
+)
+ACTIVE_NOTE = (
+    "This conversation is a '{goal}' search{about}. A follow-up that names no new product or need "
+    "(a nudge, a yes, 'any cheaper?') continues it."
+)
+RESUME_NOTE = (
+    "The shopper's previous message got no answer: that turn was cut off. Answer it now, with "
+    "the tools, together with the new message."
 )
 QUESTION_NOTE = (
     "The assistant just asked the shopper the shop benefits question; a short answer to it "
@@ -115,31 +136,95 @@ def guard_tool_message(message: ToolMessage, known: set[str]) -> ToolMessage:
     return message.model_copy(update={"content": content})
 
 
+def turn_spend(config: RunnableConfig) -> TurnSpend | None:
+    spend: TurnSpend | None = config.get("configurable", {}).get("spend")
+    return spend
+
+
+def model_view(messages: Sequence[BaseMessage], spend: TurnSpend | None) -> list[BaseMessage]:
+    """What the model reads: each tool result trimmed to the turn budget; the thread is untouched."""
+    if spend is None:
+        return list(messages)
+    return [
+        m.model_copy(update={"content": trim_for_model(m.content, spend.budget)})
+        if isinstance(m, ToolMessage) and isinstance(m.content, str)
+        else m
+        for m in messages
+    ]
+
+
 class Route(BaseModel):
     """The router's answer."""
 
     goal: Goal
 
 
+TurnOutcome = Literal["found", "none", "question", "clarify", "failed", "interrupted"]
+FOUND_TYPES = frozenset({"deal", "compare", "offer"})
+
+
 class AgentState(MessagesState):
-    goal: str
+    """The thread plus what the conversation is about and how its last turn went."""
+
+    goal: str  # the active goal: "deal", "discover" or "unclear"
+    subject: str  # the product or need of the last found card, "" before one
+    turn: Literal["running", "done"]
+    outcome: TurnOutcome  # of the last finished turn
+    resume: bool  # this turn answers a message a cut-off turn left unanswered
+
+
+def turn_messages(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
+    """The messages of the current turn: everything after the last shopper message."""
+    last = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=-1)
+    return list(messages[last + 1 :])
+
+
+def finished_turn(state: AgentState) -> dict[str, Any]:
+    """The conversation state at the end of a turn, from the cards the turn's tools returned."""
+    cards = [tool_card(m) for m in turn_messages(state["messages"]) if isinstance(m, ToolMessage)]
+    found = [c for c in cards if c.get("type") in FOUND_TYPES]
+    subject = state.get("subject", "")
+    if found:
+        card = found[-1]
+        subject = str(card.get("need") or (card.get("product") or {}).get("name") or card.get("title") or subject)
+    outcome: TurnOutcome
+    if found:
+        outcome = "found"
+    elif any(c.get("type") == "question" for c in cards):
+        outcome = "question"  # the turn ends on a quick question card
+    elif state.get("goal") not in GOAL_TOOLS:
+        outcome = "clarify"
+    elif state.get("outcome") == "found" and not any(c.get("type") == "none" for c in cards):
+        outcome = "found"  # a follow-up that searched nothing new keeps the result it is about
+    else:
+        outcome = "none"
+    return {"turn": "done", "outcome": outcome, "subject": subject, "resume": False}
+
+
+def conversation_notes(state: AgentState) -> list[SystemMessage]:
+    """What the router is told about the conversation so far (our own text; the subject is
+    a catalog name or the shopper's need, neutralized)."""
+    goal = state.get("goal")
+    if goal not in GOAL_TOOLS:
+        return []
+    subject = state.get("subject", "")
+    about = f" about {neutralize(subject)}" if subject else ""
+    return [SystemMessage(ACTIVE_NOTE.format(goal=goal, about=about))]
 
 
 def classifier_input(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
     """What the router reads: the last shopper message, plus a note when it answers a question
     card. Trimmed on purpose (the stored thread is untouched), so routing costs the same on
     turn 1 and turn 50. No tool result is passed on alone: providers reject orphan ones."""
-    last_human = next(m for m in reversed(messages) if isinstance(m, HumanMessage))
-    latest_tool = next((m for m in reversed(messages) if isinstance(m, ToolMessage)), None)
+    kept = [m for m in messages if not (isinstance(m, ToolMessage) and tool_card(m).get("type") in NOTE_TYPES)]
+    last_human = next(m for m in reversed(kept) if isinstance(m, HumanMessage))
+    latest_tool = next((m for m in reversed(kept) if isinstance(m, ToolMessage)), None)
     answers_question = False
     answers_list = False
-    if latest_tool is not None and messages.index(latest_tool) > messages.index(last_human) - 3:
-        try:
-            kind = json.loads(str(latest_tool.content)).get("type")
-            answers_question = kind == "question"
-            answers_list = kind in {"compare", "unknown_metric"}
-        except (ValueError, AttributeError):
-            pass
+    if latest_tool is not None and kept.index(latest_tool) > kept.index(last_human) - 3:
+        kind = tool_card(latest_tool).get("type")
+        answers_question = kind == "question"
+        answers_list = kind in {"compare", "unknown_metric"}
     note = [SystemMessage(QUESTION_NOTE)] if answers_question else []
     note += [SystemMessage(LIST_NOTE)] if answers_list else []
     return [*note, last_human]
@@ -185,8 +270,13 @@ def build_graph(
         messages = state["messages"]
         context = about_context(config)
         if isinstance(chosen, DemoChatModel):
-            return {"goal": demo_route(messages, chosen.catalog, "about" if context else None)}
-        return {"goal": await classify(chosen, messages, context)}
+            goal = demo_route(messages, chosen.catalog, "about" if context else None)
+        else:
+            goal = await classify(chosen, messages, [*context, *conversation_notes(state)])
+        active = state.get("goal")
+        if goal == "unclear" and active in GOAL_TOOLS:
+            goal = active  # a follow-up keeps the conversation's goal
+        return {"goal": goal, "turn": "running", "resume": state.get("turn") == "running"}
 
     async def assistant(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         # Fail closed: in route mode an unknown goal gets no tools (the edge below never sends one).
@@ -196,8 +286,15 @@ def build_graph(
         prompt = f"{system_prompt}\n\n{note}" if note else system_prompt
         facts = memory_facts() if memory_facts else ""
         data = [HumanMessage(facts)] if facts else []
+        resume = [SystemMessage(RESUME_NOTE)] if state.get("resume") else []
         reply = await turn_model(config).bind_tools(usable).ainvoke(
-            [SystemMessage(prompt), *about_context(config), *data, *state["messages"]]
+            [
+                SystemMessage(prompt),
+                *about_context(config),
+                *resume,
+                *data,
+                *model_view(state["messages"], turn_spend(config)),
+            ]
         )
         return {"messages": [reply]}
 
@@ -207,18 +304,50 @@ def build_graph(
         )
         return {"messages": [reply]}
 
-    builder = StateGraph(AgentState)
-    builder.add_node("assistant", assistant)
-    tool_node = ToolNode(tools, handle_tool_errors=tool_error_handler)
+    async def wrap_up(state: AgentState) -> dict[str, Any]:
+        """The turn's budget ran out: end in code with a fixed line, no further model call."""
+        return {"messages": [AIMessage(WRAP_UP_TEXT)]}
+
     known = {t.name for t in tools}
 
+    async def charge(
+        request: ToolCallRequest, execute: Callable[[ToolCallRequest], Any]
+    ) -> ToolMessage | Command[Any]:
+        """Every tool call passes here: it is charged to the turn's budget (over budget, it is
+        answered without running), and its guarded result goes out on the custom stream."""
+        call = request.tool_call
+        spend = turn_spend(request.runtime.config)
+        if spend is not None and not spend.take_tool_call():
+            return ToolMessage(budget_hit_note("tool_calls"), tool_call_id=call["id"], name=call["name"])
+        result = await execute(request)
+        if isinstance(result, ToolMessage):
+            request.runtime.stream_writer(("tool_done", guard_tool_message(result, known)))
+        return result
+
+    builder = StateGraph(AgentState)
+    builder.add_node("assistant", assistant)
+    tool_node = ToolNode(tools, handle_tool_errors=tool_error_handler, awrap_tool_call=charge)
+
     async def guarded_tools(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+        calls = state["messages"][-1].tool_calls if isinstance(state["messages"][-1], AIMessage) else []
+        get_stream_writer()(("tools_start", [c["name"] for c in calls]))
         done = await tool_node.ainvoke(state, config)
         return {"messages": [guard_tool_message(m, known) for m in done["messages"]]}
 
+    def after_tools(state: AgentState, config: RunnableConfig) -> str:
+        spend = turn_spend(config)
+        return "wrap_up" if spend is not None and spend.hit else "assistant"
+
+    async def finish(state: AgentState) -> dict[str, Any]:
+        return finished_turn(state)
+
     builder.add_node("tools", guarded_tools)
-    builder.add_conditional_edges("assistant", tools_condition, {"tools": "tools", END: END})
-    builder.add_edge("tools", "assistant")
+    builder.add_node("wrap_up", wrap_up)
+    builder.add_node("finish", finish)
+    builder.add_conditional_edges("assistant", tools_condition, {"tools": "tools", END: "finish"})
+    builder.add_conditional_edges("tools", after_tools, {"assistant": "assistant", "wrap_up": "wrap_up"})
+    builder.add_edge("wrap_up", "finish")
+    builder.add_edge("finish", END)
     if route:
         builder.add_node("router", router)
         builder.add_node("clarify", clarify)
@@ -228,7 +357,7 @@ def build_graph(
             lambda state: state["goal"] if state["goal"] in GOAL_TOOLS else "clarify",
             {"deal": "assistant", "discover": "assistant", "clarify": "clarify"},
         )
-        builder.add_edge("clarify", END)
+        builder.add_edge("clarify", "finish")
     else:
         builder.add_edge(START, "assistant")
     return builder.compile(checkpointer=checkpointer)

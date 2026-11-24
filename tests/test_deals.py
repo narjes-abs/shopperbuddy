@@ -35,7 +35,7 @@ def test_deal_search_best_price_without_benefits(catalog: Catalog) -> None:
     assert card.best.arrives_on == date(2026, 11, 24)
     assert card.currency == "EUR"
     assert card.product.id == "sony-wh1000xm5"
-    assert len(card.others) == 3
+    assert len(card.others) == 2  # 4 shops priced; only the 3 cheapest go on (budget top_shops)
 
 
 def test_deal_search_with_held_student_discount(catalog: Catalog) -> None:

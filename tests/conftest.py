@@ -58,6 +58,20 @@ def panel_api_url(tmp_path: Path) -> Iterator[str]:
 
 
 @pytest.fixture(autouse=True)
+def _no_real_claude_cli(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """No test starts the real `claude` CLI: a call is recorded, refused, and fails the test."""
+    started: list[list[str]] = []
+
+    async def refuse(argv: list[str], stdin: str, timeout_s: float) -> tuple[int, str]:
+        started.append(argv)
+        raise AssertionError("a test tried to start the real claude CLI")
+
+    monkeypatch.setattr("shopperbuddy.claude_cli.run_claude", refuse)
+    yield
+    assert not started
+
+
+@pytest.fixture(autouse=True)
 def _restore_log_factory() -> Iterator[None]:
     """`create_app` installs log redaction process-wide; undo it after every test."""
     yield

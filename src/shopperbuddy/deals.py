@@ -29,6 +29,7 @@ from shopperbuddy.cards import (
     ShopTotal,
 )
 from shopperbuddy.catalog import Catalog, CatalogOffer, Product
+from shopperbuddy.deal_stages import catalog_sources, staged_search
 from shopperbuddy.profile import Profile
 
 MINUS = "−"
@@ -76,8 +77,10 @@ def _build_deal(
     today: date,
     thresholds: pricing.SavingThresholds = pricing.SavingThresholds(),
     options: list[pricing.PricedOption] | None = None,
+    shops_priced: int | None = None,
 ) -> DealCard:
-    """The deal card; pass `options` (from `_rank`) to reuse one ranking."""
+    """The deal card; pass `options` (from `_rank`) to reuse one ranking. `shops_priced` counts
+    every shop the price stage found, when only the cheapest went on (see `deal_stages`)."""
     options = options or _rank(catalog, offers, profile)
     days = {(o.offer.shop, o.offer.product_id): o.delivery_days for o in offers}
 
@@ -104,8 +107,8 @@ def _build_deal(
         best=total(best),
         breakdown=best.breakdown,
         unconfirmed_stacking=best.unconfirmed_stacking,
-        chips=(f"Cheapest of {len(options)} shops", *benefit_chips(best.breakdown)),
-        shops_checked=len(options),
+        chips=(f"Cheapest of {shops_priced or len(options)} shops", *benefit_chips(best.breakdown)),
+        shops_checked=shops_priced or len(options),
         runner_up=others[0] if close else None,
         others=others,
         currency=catalog.currency,
@@ -158,7 +161,17 @@ def total_cost_for(
             product=product_ref(product),
             choices=(*choices, QuestionChoice("No discounts", ())),
         )
-    return _build_deal(catalog, product, offers, profile, today, thresholds)
+    prices, benefits_sources = catalog_sources(catalog)
+    held_names = (*profile.bank_providers, *profile.memberships, *profile.contracts)
+    staged = staged_search(
+        product.id, prices, benefits_sources, profile.held_benefit_ids, catalog.stacking_rules,
+        held_names=held_names,
+    )
+    if staged is None:
+        return None
+    return _build_deal(
+        catalog, product, staged.offers, profile, today, thresholds, staged.options, staged.shops_priced
+    )
 
 
 def parse_budget(text: str) -> Decimal | None:

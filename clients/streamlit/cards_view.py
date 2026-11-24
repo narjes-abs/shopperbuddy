@@ -2,11 +2,23 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime
 from html import escape
 from typing import Any
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
+
+def md_escape(text: str) -> str:
+    """A button label is Markdown: show the shopper's own characters as typed ($, *, _, :, ...)."""
+    return re.sub(r"([\\`*_\[\]$<>~|:#])", r"\\\1", text)
+
+
+def tile_tap(column: DeltaGenerator, title: str, key: str) -> bool:
+    """The tap target of the tile drawn just above it in `column`; header.css lays it invisibly over the whole tile."""
+    return column.button(f"Open {md_escape(title)}", key=f"tile-{key}", width="stretch")
+
 
 SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£"}
 
@@ -114,7 +126,7 @@ def render_compare(card: dict[str, Any], key: str) -> None:
     for start in range(0, len(items), 2):
         for offset, (column, item) in enumerate(zip(st.columns(2), items[start : start + 2])):
             column.markdown(compare_tile_html(item, card["currency"]), unsafe_allow_html=True)
-            if column.button("Details ›", key=f"{key}-details-{start + offset}"):
+            if tile_tap(column, item["product"]["name"], f"{key}-{start + offset}"):
                 open_product(item["product"]["id"])
 
 

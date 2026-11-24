@@ -19,6 +19,7 @@ from langchain_core.tools import tool
 
 from shopperbuddy.catalog import load_catalog
 from shopperbuddy.chat_models import make_chat_model
+from shopperbuddy.claude_cli import ClaudeCliChatModel
 from shopperbuddy.config import Settings, load_settings
 
 TEXT_PROMPT = "Reply with the single word ok."
@@ -88,14 +89,24 @@ def main(
     settings: Settings | None = None,
     model: BaseChatModel | None = None,
 ) -> int:
-    """Print one line per probe and PASS or FAIL: <reason>. Exit 0 on pass, 1 on fail."""
+    """Print one line per probe and PASS or FAIL: <reason>. Exit 0 on pass, 1 on fail.
+
+    Checks the `[model] start` choice when that is the Claude CLI, else the OpenRouter model.
+    """
     settings = settings or load_settings()
-    if not settings.model_api_key:
+    start = settings.start_choice
+    cli = start if start is not None and start.backend == "claude_cli" else None
+    if cli is None and not settings.model_api_key:
         print("FAIL: no_key")
         return 1
-    model = model or make_chat_model(settings, load_catalog(), max_retries=0)[0]
+    if model is None:
+        model = (
+            ClaudeCliChatModel(model=cli.id)
+            if cli is not None
+            else make_chat_model(settings, load_catalog(), max_retries=0)[0]
+        )
     result = asyncio.run(check_model(model, settings.model_check_timeout_s))
-    print(f"model: {settings.model_name}")
+    print(f"model: {settings.model_name if cli is None else cli.id}")
     print("text: PASS" if result.text_ok else f"text: FAIL: {result.reason}")
     if not result.text_ok:
         print("tool call: skipped")

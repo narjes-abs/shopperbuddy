@@ -163,6 +163,19 @@ def test_main_without_key_prints_fail_no_key_and_makes_no_call(
         assert model.cursor == 0
 
 
+def test_main_checks_the_cli_start_choice_without_a_key(capsys: pytest.CaptureFixture[str]) -> None:
+    from dataclasses import replace
+
+    from shopperbuddy.config import ModelChoice
+
+    cli = replace(
+        settings(None), model_choices=(ModelChoice("sonnet", "Claude CLI", "claude_cli"),), model_start="sonnet"
+    )
+    code = main([], settings=cli, model=ScriptedChatModel(script=["ok", tool_call("ping", {})]))
+    assert code == 0
+    assert capsys.readouterr().out.splitlines() == ["model: sonnet", "text: PASS", "tool call: PASS", "PASS"]
+
+
 def test_main_passing_model_prints_lines_and_returns_zero(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

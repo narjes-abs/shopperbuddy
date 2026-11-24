@@ -13,7 +13,7 @@ import httpx
 import streamlit as st
 from api_client import API_DOWN, MAX_TEXT, ApiClient, TrendEnded
 from cards_view import _safe_url, day_month, money, weekday
-from continue_view import md_escape
+from cards_view import md_escape
 from product_card import _SAVING_TEXT, AMOUNT_LABELS
 from product_page import render_back, start_conversation
 

@@ -68,7 +68,7 @@ def test_message_streams_tokens_then_done(tmp_path: Path) -> None:
     events = parse_sse(response.text)
     tokens = [data["text"] for name, data in events if name == "token"]
     assert "".join(tokens) == REPLY
-    assert events[-1] == ("done", {"conversation_id": "c1", "model": "demo"})
+    assert events[-1] == ("done", {"conversation_id": "c1", "model": "demo", "outcome": "clarify"})
 
 
 def test_history_survives_a_restart_on_the_same_threads_file(tmp_path: Path) -> None:
@@ -86,9 +86,12 @@ def test_history_survives_a_restart_on_the_same_threads_file(tmp_path: Path) -> 
         ],
         "pending_question": None,
         "about": None,
+        "outcome": "clarify",
     }
     assert unknown.status_code == 200
-    assert unknown.json() == {"conversation_id": "nobody", "messages": [], "pending_question": None, "about": None}
+    assert unknown.json() == {
+        "conversation_id": "nobody", "messages": [], "pending_question": None, "about": None, "outcome": None
+    }
 
 
 def test_bad_conversation_id_and_blank_text_are_rejected(tmp_path: Path) -> None:

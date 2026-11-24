@@ -142,7 +142,7 @@ def test_ask_me_more_asks_where_balanced_saves(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, level: int, confidence: float, asks: bool
 ) -> None:
     with serve(tmp_path, remember(confidence)) as url:
-        at = click(app(url, monkeypatch), "Ask me more")
+        at = app(url, monkeypatch).select_slider[0].set_value("Ask me more").run()
         assert httpx.get(f"{url}/profile").json()["assumption_level"] == 1
         at = ask(at)
         assert ("Should I remember this?" in page_text(at)) is asks

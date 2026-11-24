@@ -109,13 +109,14 @@ def test_deal_goal_gives_the_agent_only_the_deal_tools(tmp_path: Path) -> None:
         "recall",
         "remember",
         "move_memory",
+        "update_setting",
     ])
 
 
 def test_discover_goal_gives_the_agent_only_the_search_products_tool(tmp_path: Path) -> None:
     model = RecordingModel(script=[route_call("discover"), "Here are some"], bound=[])
     run(tmp_path, model, "headphones for flights")
-    assert sorted(model.bound[-1]) == ["move_memory", "recall", "remember", "search_products"]
+    assert sorted(model.bound[-1]) == ["move_memory", "recall", "remember", "search_products", "update_setting"]
 
 
 @pytest.mark.parametrize(

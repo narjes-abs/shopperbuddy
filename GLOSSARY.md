@@ -14,6 +14,10 @@ _Avoid_: User, customer, client
 What the assistant knows about a shopper that was given once and persists across conversations: budget habits, preferences, and the account benefits they hold.
 _Avoid_: User settings, account
 
+**Membership**:
+A free-text name in Settings (a loyalty programme, store club or card such as PAYBACK or Amazon Prime), like the bank and contract names. Deal search matches it to a shop benefit at the benefit stage; a name that matches nothing stays in the profile and is ignored in pricing.
+_Avoid_: Subscription, loyalty card
+
 **Display name**:
 What the Shopper asks to be called, one optional name of 1 to 40 characters kept in the local app file. Home greets with it; it never reaches the model or a log.
 _Avoid_: Username, account name

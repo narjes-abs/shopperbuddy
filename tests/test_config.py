@@ -151,6 +151,32 @@ panel = true
     assert settings.developer_panel is True
 
 
+CLI_CHOICES = """
+[[model.choices]]
+id = "sonnet"
+label = "Claude CLI"
+backend = "claude_cli"
+"""
+
+
+def test_start_names_the_choice_to_start_with(tmp_path: Path) -> None:
+    text = TOML.replace('base_url = "https://example.test/v1"', 'base_url = "x"\nstart = "sonnet"') + CLI_CHOICES
+    settings = load_settings(write_config(tmp_path, text), env={})
+    assert settings.model_start == "sonnet"
+    assert settings.start_choice is not None and settings.start_choice.backend == "claude_cli"
+
+
+def test_start_defaults_to_none(tmp_path: Path) -> None:
+    settings = load_settings(write_config(tmp_path, TOML + CLI_CHOICES), env={})
+    assert (settings.model_start, settings.start_choice) == (None, None)
+
+
+def test_start_that_is_not_a_choice_is_a_config_error_naming_it(tmp_path: Path) -> None:
+    text = TOML.replace('base_url = "https://example.test/v1"', 'base_url = "x"\nstart = "nope"') + CLI_CHOICES
+    with pytest.raises(ValueError, match=r"model\.start"):
+        load_settings(write_config(tmp_path, text), env={})
+
+
 def test_choice_with_unknown_backend_is_a_config_error_naming_it(tmp_path: Path) -> None:
     text = TOML + '\n[[model.choices]]\nid = "x"\nlabel = "X"\nbackend = "other"\n'
     with pytest.raises(ValueError, match="other"):

@@ -148,7 +148,7 @@ def test_a_tap_on_a_trend_card_opens_the_page(api_url: str, monkeypatch: pytest.
     monkeypatch.setattr(ApiClient, "trends", lambda self: trend_body([live_card()]))
     monkeypatch.setattr(ApiClient, "trend", lambda self, trend_id: live_card())
     at = run_app(api_url, monkeypatch)
-    at = next(b for b in at.button if b.key == f"trend-{CARD_ID}").click().run()
+    at = next(b for b in at.button if b.key == f"tile-trend-{CARD_ID}").click().run()
     assert at.query_params["view"] == "trend"
     assert at.query_params["t"] == CARD_ID
     assert at.query_params["from"] == "home"

@@ -2,18 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from datetime import datetime
 from typing import Any
 
-from cards_view import ago, day_month, money
+from cards_view import ago, day_month, md_escape, money
 
 MAX_ROWS = 3
-
-
-def md_escape(text: str) -> str:
-    """A button label is Markdown: show the shopper's own characters as typed ($, *, _, :, ...)."""
-    return re.sub(r"([\\`*_\[\]$<>~|:#])", r"\\\1", text)
 
 
 def result_line(result: dict[str, Any] | None) -> str:

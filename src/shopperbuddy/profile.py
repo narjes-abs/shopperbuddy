@@ -24,6 +24,9 @@ class Profile:
     profile_facts_asked: bool = False
     display_name: str | None = None  # local only: never sent to the model, never logged
     onboarding_seen: bool = False
+    bank_providers: tuple[str, ...] = ()
+    memberships: tuple[str, ...] = ()  # e.g. "PAYBACK", "Amazon Prime"
+    contracts: tuple[str, ...] = ()  # e.g. "mobile plan", "electricity"
 
     def __post_init__(self) -> None:
         if not MIN_LEVEL <= self.assumption_level <= MAX_LEVEL:
@@ -61,6 +64,9 @@ class ProfileStore:
             profile_facts_asked=stored.get("profile_facts_asked", defaults.profile_facts_asked),
             display_name=stored.get("display_name", defaults.display_name),
             onboarding_seen=stored.get("onboarding_seen", defaults.onboarding_seen),
+            bank_providers=tuple(stored.get("bank_providers", defaults.bank_providers)),
+            memberships=tuple(stored.get("memberships", defaults.memberships)),
+            contracts=tuple(stored.get("contracts", defaults.contracts)),
         )
 
     def save(self, profile: Profile) -> None:
@@ -73,6 +79,9 @@ class ProfileStore:
             "profile_facts_asked": profile.profile_facts_asked,
             "display_name": profile.display_name,
             "onboarding_seen": profile.onboarding_seen,
+            "bank_providers": list(profile.bank_providers),
+            "memberships": list(profile.memberships),
+            "contracts": list(profile.contracts),
         }
         with closing(self._connect()) as conn, conn:
             conn.executemany(

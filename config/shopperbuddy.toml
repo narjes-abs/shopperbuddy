@@ -3,22 +3,32 @@ name = "openai/gpt-4o-mini"
 base_url = "https://openrouter.ai/api/v1"
 # Optional. Seconds each probe of the model check may take. Default 15.
 check_timeout_s = 15
+# Optional. The id of the [[model.choices]] entry to start with. The Claude CLI needs `claude` on
+# the PATH; without it, or without this line, the start is OpenRouter when OPENROUTER_API_KEY is
+# set and Demo otherwise.
+start = "sonnet"
 
-# The models the developer allows. The model panel can switch between these once
+# The runners the developer allows: Demo, OpenRouter, or the local Claude CLI (`claude`, signed in
+# once with its own login, no key). The picker above the chat can switch between these once
 # [developer] panel is true; a switch only happens after the model check passes.
 [[model.choices]]
+id = "demo"
+label = "Demo"
+backend = "demo"
+
+[[model.choices]]
 id = "openai/gpt-4o-mini"
-label = "GPT-4o mini (OpenRouter)"
+label = "OpenRouter"
 backend = "openrouter"
 
 [[model.choices]]
-id = "demo"
-label = "Demo model"
-backend = "demo"
+id = "sonnet"
+label = "Claude CLI"
+backend = "claude_cli"
 
-# Optional. Set panel = true to let PUT /models/active switch the model (default false).
+# Set panel = true to show the runner picker and let PUT /models/active switch it (default false).
 [developer]
-panel = false
+panel = true
 
 [agent]
 # A deal turn takes 10 steps: router, 4 tool rounds (2 each: product, cache, three lookups
@@ -37,8 +47,21 @@ compute_total_cost and save_deal together in one step. \
 get_price_history lists earlier prices when the shopper asks. \
 For a need (not a named product) call search_products with the metrics that matter for it; \
 when the shopper adds or drops a metric, call it again with the new full list. \
-Totals come only from compute_total_cost; never add prices yourself.\
+Totals come only from compute_total_cost; never add prices yourself. \
+When the shopper states a fact that belongs in Settings (their bank, a discount they hold, a contract, \
+their name), call update_setting with mode apply and their exact words as quote; for a hint or a guess \
+use mode suggest, and never apply on your own.\
 """
+
+# What one chat turn may spend. When a limit is hit the turn ends with the best result so far and
+# says more is available; it is never an error. Every key is optional; these are the defaults.
+[budget]
+max_tool_calls = 12     # a deal turn takes 7; a cache hit 2
+max_fetches = 6         # outside fetches a tool may make in one turn
+max_candidates = 10     # list items per tool result the model reads (the card keeps all)
+max_tool_tokens = 1500  # about this many tokens per tool result the model reads (4 characters each)
+turn_timeout_s = 90     # a slow model turn stops here (a Claude CLI deal turn takes about 17 s)
+top_shops = 3           # a Deal search checks benefits only for this many cheapest shops
 
 [paths]
 threads = "../data/threads.sqlite"
@@ -77,6 +100,7 @@ deal_search = true
 recall = true
 remember = true
 move_memory = true
+update_setting = true
 
 # A cached deal is reused for this many hours after it was found (0 = never reuse).
 # A price older than price_stale_days days gets a warning on the card (0 = any older price).

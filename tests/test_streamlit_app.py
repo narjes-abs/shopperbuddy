@@ -154,10 +154,8 @@ def test_answered_question_has_no_buttons_after_reload(
     at = click(at, "No discounts")
     reloaded = run_app(api_url, monkeypatch, at.query_params["c"])
     assert "Do you have one of these discounts?" in page_text(reloaded)
-    # No choice buttons; what remains is the header (back, menu), the mode control and the deal card's details button.
-    assert button_labels(reloaded) == [
-        "←", "New chat", "All chats", "Settings", "How is this calculated? ›", "Ask me more", "Balanced", "Just pick"
-    ]
+    # No choice buttons; what remains is the header (back, menu) and the deal card's details button.
+    assert button_labels(reloaded) == ["←", "New chat", "All chats", "Settings", "How is this calculated? ›"]
 
 
 def test_reload_with_same_conversation_id_keeps_history(

@@ -11,7 +11,7 @@ from typing import Any
 
 import streamlit as st
 from api_client import ApiClient
-from cards_view import _safe_url, ago
+from cards_view import _safe_url, ago, tile_tap
 from product_card import from_trend_card, product_card_html
 
 MAX_CARDS = 6
@@ -51,7 +51,7 @@ def render_trends(client: ApiClient, now: datetime | None = None) -> None:
             column.markdown(product_card_html(from_trend_card(card)), unsafe_allow_html=True)
             target = card.get("target") or {}
             if target.get("kind") in ("product", "trend") and target.get("id"):
-                if column.button("Details ›", key=f"trend-{card['id']}"):
+                if tile_tap(column, card["title"], f"trend-{card['id']}"):
                     open_trend(card)
             elif _safe_url(str((card.get("source") or {}).get("url") or "")):
                 column.link_button("Open", card["source"]["url"], width="stretch")

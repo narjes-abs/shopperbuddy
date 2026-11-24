@@ -25,9 +25,10 @@ from langgraph.errors import GraphRecursionError
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from shopperbuddy.agent import TOOL_FAILED, build_graph
+from shopperbuddy.agent import FOUND_TYPES, TOOL_FAILED, TurnOutcome, build_graph
+from shopperbuddy.budget import BUDGET_HIT_TYPE, WRAP_UP_TEXT, TurnSpend
 from shopperbuddy.catalog import Catalog, load_catalog
-from shopperbuddy.chat_models import ModelKind, make_chat_model
+from shopperbuddy.chat_models import ModelKind
 from shopperbuddy.config import Settings, load_settings
 from shopperbuddy.conversations import (
     ConversationIndex,
@@ -37,12 +38,24 @@ from shopperbuddy.conversations import (
 )
 from shopperbuddy.deal_cache import DealCache
 from shopperbuddy.deals import check_default_metrics, product_detail
-from shopperbuddy.models import ModelFactory, ModelRegistry, UnknownModel, default_factory
+from shopperbuddy.models import ModelFactory, ModelRegistry, UnknownModel, default_factory, start_model
 from shopperbuddy.pricing import SavingThresholds
 from shopperbuddy.guard import clean_input, has_injection
 from shopperbuddy.locale import region_of
 from shopperbuddy.memory import MemoryStore, ask_note, facts_message, resolve_subject
 from shopperbuddy.profile import MAX_LEVEL, MIN_LEVEL, Profile, ProfileStore
+from shopperbuddy.settings_registry import SETTINGS, SettingError, SettingsEditor, SettingsStore, edit
+from shopperbuddy.stream_events import (
+    BudgetHitEvent,
+    ErrorEvent,
+    FinalEvent,
+    PartialResultEvent,
+    SETTING_EVENTS,
+    StatusEvent,
+    StopReason,
+    TokenEvent,
+    label_of,
+)
 from shopperbuddy.suggestions import build_suggestions
 from shopperbuddy.tools import check_tool_switches, make_tools
 from shopperbuddy.tracing import install_log_redaction, make_tracer
@@ -50,6 +63,7 @@ from shopperbuddy.trend_store import Source, TrendService
 
 logger = logging.getLogger(__name__)
 
+INTERRUPTED_MESSAGE = "This answer was interrupted. Please ask again."
 LIMIT_MESSAGE = "I stopped after too many steps. Please ask again in a simpler way."
 ERROR_MESSAGE = "The assistant could not answer. Please try again."
 
@@ -116,6 +130,9 @@ class ProfileOut(BaseModel):
     currency: str
     display_name: str | None
     onboarding_seen: bool
+    bank_providers: list[str]
+    memberships: list[str]
+    contracts: list[str]
 
 
 MAX_NAME = 40
@@ -131,6 +148,9 @@ class ProfileIn(BaseModel):
     locale: str | None = None  # e.g. de-DE: sets country and currency
     display_name: str | None = None  # trimmed; "" clears it; None leaves it as it was
     onboarding_seen: Annotated[bool, Field(strict=True)] | None = None
+    bank_providers: list[str] | None = None  # checked like the agent's changes (settings_registry)
+    memberships: list[str] | None = None
+    contracts: list[str] | None = None
 
     @field_validator("display_name")
     @classmethod
@@ -172,6 +192,7 @@ class HistoryOut(BaseModel):
     conversation_id: str
     messages: list[HistoryItem]
     pending_question: dict[str, Any] | None = None  # a quick question waiting for /answer
+    outcome: TurnOutcome | None = None  # how the last turn went; None before the first one
     about: dict[str, Any] | None = None  # the item the conversation started with (UX 11)
 
 
@@ -238,7 +259,7 @@ def create_app(
     tracer: BaseCallbackHandler | None = None,
     trend_sources: Sequence[Source] | None = None,
 ) -> FastAPI:
-    """Build the app. With no model given, `make_chat_model(settings)` picks one.
+    """Build the app. With no model given, `start_model(settings, catalog)` picks one.
 
     `now_fn` is the clock for the conversation index (injected like `today_fn` in the tools).
     """
@@ -255,7 +276,7 @@ def create_app(
     getattr(ls_utils.get_env_var, "cache_clear")()  # LangSmith reads each variable once
     tracer = tracer or make_tracer(os.environ)
     if model is None:
-        model, model_kind = make_chat_model(settings, catalog)
+        model, model_kind = start_model(settings, catalog)
     kind: ModelKind = model_kind or "demo"
     chat_model = model
     registry = ModelRegistry(
@@ -269,6 +290,8 @@ def create_app(
         live_sources=trend_sources,
     )
     memory_store = MemoryStore(settings.app_path)
+    settings_store = SettingsStore(settings.app_path)
+    editor = SettingsEditor(profile_store, settings_store, catalog, now_fn)
 
     def live_trend(card_id: str) -> dict[str, Any] | None:
         """A stored trend card that has not ended, else None (the clock is `now_fn`)."""
@@ -289,6 +312,9 @@ def create_app(
             currency=profile.currency or catalog.currency,
             display_name=profile.display_name,
             onboarding_seen=profile.onboarding_seen,
+            bank_providers=list(profile.bank_providers),
+            memberships=list(profile.memberships),
+            contracts=list(profile.contracts),
         )
 
     async def fill_index_from_threads(saver: AsyncSqliteSaver) -> None:
@@ -363,7 +389,11 @@ def create_app(
     ) -> tuple[RunnableConfig, str]:
         turn_model, turn_kind = registry.current()  # read once: a turn never mixes models
         config: RunnableConfig = {
-            "configurable": {"thread_id": conversation_id, "model": turn_model},
+            "configurable": {
+                "thread_id": conversation_id,
+                "model": turn_model,
+                "spend": TurnSpend(settings.budget),  # fresh per turn
+            },
             "recursion_limit": settings.iteration_limit,
         }
         if about is not None:  # a product by name, an outside offer by id (never its facts)
@@ -402,50 +432,133 @@ def create_app(
         if closing:
             await graph.aupdate_state(config, {"messages": closing}, as_node="tools")
 
+    live: set[str] = set()  # conversations with a turn running in this process
+
+    async def end_turn(graph: Any, config: RunnableConfig, update: dict[str, Any]) -> None:
+        """Mark the turn done when it ended outside the graph (error, timeout, skipped question),
+        so the next turn does not take it for one cut off by a stop."""
+        await graph.aupdate_state(config, {"turn": "done", "resume": False, **update}, as_node="finish")
+
     async def run_turn(
-        graph: Any, conversation_id: str, graph_input: Any, config: RunnableConfig, turn_kind: str
+        graph: Any,
+        conversation_id: str,
+        graph_input: Any,
+        config: RunnableConfig,
+        turn_kind: str,
+        progress: bool = False,
     ) -> AsyncIterator[str]:
+        """One turn as SSE. The plain stream (ADR 0003) and the progress stream
+        (docs/progress-stream.md) read the same graph run; `progress` picks the events."""
+        spend: TurnSpend = config["configurable"]["spend"]
         searching_sent = False
         last_result: dict[str, str] | None = None
+        cards: list[dict[str, Any]] = []
+        text: list[str] = []
+        stopped: StopReason | None = None
+        round_label, round_total, round_done = "", 0, 0
+        outcome: TurnOutcome = "failed"
+        live.add(conversation_id)
         try:
-            async for chunk, meta in graph.astream(graph_input, config, stream_mode="messages"):
-                if meta.get("langgraph_node") == "tools":
-                    if (card := card_of(chunk, STREAM_TYPES)) is not None:
-                        yield sse("result", card)
-                        last_result = last_result_of(card) or last_result
-                elif (
-                    meta.get("langgraph_node") in ASSISTANT_NODES
-                    and isinstance(chunk, AIMessageChunk)
-                    and isinstance(chunk.content, str)
-                    and chunk.content
-                ):
-                    yield sse("token", {"text": chunk.content})
-                if (
-                    not searching_sent
-                    and meta.get("langgraph_node") in ASSISTANT_NODES
-                    and isinstance(chunk, AIMessage)  # AIMessageChunk is a subclass
-                    and (getattr(chunk, "tool_call_chunks", None) or chunk.tool_calls)
-                ):
-                    searching_sent = True
-                    yield sse("status", {"phase": "searching"})
+            async with asyncio.timeout(settings.budget.turn_timeout_s):
+                async for mode, payload in graph.astream(graph_input, config, stream_mode=["messages", "custom"]):
+                    if mode == "custom":
+                        kind, value = payload
+                        if not progress:
+                            continue
+                        if kind == "tools_start":
+                            round_label, round_total, round_done = label_of(value), len(value), 0
+                            yield StatusEvent(label=round_label, done=0, total=round_total).sse()
+                        elif kind == "stage":  # a Deal search stage (deal_stages.py)
+                            yield StatusEvent(label=value, done=round_done, total=round_total).sse()
+                        elif kind == "tool_done":
+                            round_done += 1
+                            yield StatusEvent(label=round_label, done=round_done, total=round_total).sse()
+                            if (card := card_of(value, CARD_TYPES)) is not None:
+                                yield PartialResultEvent(card=card).sse()
+                            if (setting := card_of(value, set(SETTING_EVENTS))) is not None:
+                                yield SETTING_EVENTS[setting["type"]].model_validate(setting).sse()
+                        continue
+                    chunk, meta = payload
+                    node = meta.get("langgraph_node")
+                    if node == "tools":
+                        if (card := card_of(chunk, STREAM_TYPES)) is not None:
+                            cards.append(card)
+                            if not progress:
+                                yield sse("result", card)
+                            last_result = last_result_of(card) or last_result
+                    elif (
+                        node in ASSISTANT_NODES
+                        and isinstance(chunk, AIMessageChunk)
+                        and isinstance(chunk.content, str)
+                        and chunk.content
+                    ) or (node == "wrap_up" and isinstance(chunk, AIMessage) and isinstance(chunk.content, str)):
+                        text.append(str(chunk.content))
+                        yield TokenEvent(text=str(chunk.content)).sse() if progress else sse(
+                            "token", {"text": chunk.content}
+                        )
+                    if (
+                        not progress
+                        and not searching_sent
+                        and node in ASSISTANT_NODES
+                        and isinstance(chunk, AIMessage)  # AIMessageChunk is a subclass
+                        and (getattr(chunk, "tool_call_chunks", None) or chunk.tool_calls)
+                    ):
+                        searching_sent = True
+                        yield sse("status", {"phase": "searching"})
             if (question := await open_question(graph, conversation_id)) is not None:
-                yield sse("result", question)  # the run stopped here and waits for /answer
+                cards.append(question)  # the run stopped here and waits for /answer
+                yield PartialResultEvent(card=question).sse() if progress else sse("result", question)
+                outcome = "question"
+            else:
+                outcome = (await graph.aget_state(config)).values.get("outcome", "none")
+            stopped = spend.hit
+        except TimeoutError:
+            logger.warning("turn timeout hit in conversation %s", conversation_id)
+            await close_open_tool_calls(graph, config, {"type": BUDGET_HIT_TYPE, "limit": "timeout"}, "success")
+            outcome = "found" if any(c.get("type") in FOUND_TYPES for c in cards) else "none"
+            await end_turn(graph, config, {"messages": [AIMessage(WRAP_UP_TEXT)], "outcome": outcome})
+            stopped = "timeout"
+            text.append(WRAP_UP_TEXT)
+            yield TokenEvent(text=WRAP_UP_TEXT).sse() if progress else sse("token", {"text": WRAP_UP_TEXT})
         except GraphRecursionError:
             logger.warning("iteration limit hit in conversation %s", conversation_id)
             await close_open_tool_calls(graph, config)
-            yield sse("error", {"message": LIMIT_MESSAGE})
-            return
+            await end_turn(graph, config, {"outcome": "failed"})
+            if not progress:
+                yield sse("error", {"message": LIMIT_MESSAGE})
+                return
+            stopped = "steps"
         except Exception:
             logger.exception("assistant failed in conversation %s", conversation_id)
-            yield sse("error", {"message": ERROR_MESSAGE})
+            try:
+                await end_turn(graph, config, {"outcome": "failed"})
+            except Exception:
+                logger.exception("could not mark the failed turn in conversation %s", conversation_id)
+            yield ErrorEvent(message=ERROR_MESSAGE).sse() if progress else sse("error", {"message": ERROR_MESSAGE})
             return
+        finally:
+            live.discard(conversation_id)
         if last_result is not None:
             index.set_last_result(conversation_id, last_result)
-        yield sse("done", {"conversation_id": conversation_id, "model": turn_kind})
+        if not progress:
+            yield sse("done", {"conversation_id": conversation_id, "model": turn_kind, "outcome": outcome})
+            return
+        if stopped is not None:
+            yield BudgetHitEvent(limit=stopped, message=WRAP_UP_TEXT).sse()
+        shown = [c for c in cards if c.get("type") != "none"]
+        yield FinalEvent(
+            conversation_id=conversation_id,
+            model=turn_kind,
+            text="".join(text),
+            cards=cards,
+            card=shown[-1] if shown else None,
+            more_available=stopped is not None,
+            outcome=outcome,
+        ).sse()
 
     @app.post("/conversations/{conversation_id}/messages")
     async def send_message(
-        conversation_id: ConversationId, body: MessageIn, request: Request
+        conversation_id: ConversationId, body: MessageIn, request: Request, progress: bool = False
     ) -> StreamingResponse:
         graph = request.app.state.graph
         started: dict[str, str] | None = None
@@ -473,13 +586,16 @@ def create_app(
                 chosen = label_ids.get(body.text.casefold())
                 if chosen is not None:
                     resume_config, _ = turn_config(conversation_id, question, about)
-                    async for event in run_turn(graph, conversation_id, Command(resume=chosen), resume_config, turn_kind):
+                    async for event in run_turn(
+                        graph, conversation_id, Command(resume=chosen), resume_config, turn_kind, progress
+                    ):
                         yield event
                     return
                 # Answer the waiting tool call as skipped; no model turn runs for it.
                 await close_open_tool_calls(graph, config, {"type": "skipped"}, "success")
+                await end_turn(graph, config, {"outcome": "none"})
             async for event in run_turn(
-                graph, conversation_id, {"messages": [HumanMessage(body.text)]}, config, turn_kind
+                graph, conversation_id, {"messages": [HumanMessage(body.text)]}, config, turn_kind, progress
             ):
                 yield event
 
@@ -487,7 +603,7 @@ def create_app(
 
     @app.post("/conversations/{conversation_id}/answer")
     async def answer_question(
-        conversation_id: ConversationId, body: AnswerIn, request: Request
+        conversation_id: ConversationId, body: AnswerIn, request: Request, progress: bool = False
     ) -> StreamingResponse:
         """Answer the open quick question with one of its choice ids; the run then continues."""
         graph = request.app.state.graph
@@ -499,7 +615,7 @@ def create_app(
         about = index.about_of(conversation_id)
         config, turn_kind = turn_config(conversation_id, question, about)
         return StreamingResponse(
-            run_turn(graph, conversation_id, Command(resume=body.choice), config, turn_kind),
+            run_turn(graph, conversation_id, Command(resume=body.choice), config, turn_kind, progress),
             media_type="text/event-stream",
         )
 
@@ -525,11 +641,19 @@ def create_app(
                 else:
                     messages.append(HistoryItem(role="assistant", text=text))
         pending = await open_question(request.app.state.graph, conversation_id)
+        outcome: TurnOutcome | None = state.values.get("outcome")
+        if pending is not None:
+            outcome = "question"
+        elif state.values.get("turn") == "running" and conversation_id not in live:
+            outcome = "interrupted"  # the process stopped during that turn
+            if messages and messages[-1].role == "shopper":
+                messages.append(HistoryItem(role="assistant", text=INTERRUPTED_MESSAGE))
         return HistoryOut(
             conversation_id=conversation_id,
             messages=messages,
             pending_question=pending,
             about=index.about_of(conversation_id),
+            outcome=outcome,
         )
 
     @app.get("/memories")
@@ -587,9 +711,58 @@ def create_app(
             changes["display_name"] = None
         if "held_benefit_ids" in changes:
             changes["held_benefit_ids"] = tuple(changes["held_benefit_ids"])
+        for key in ("bank_providers", "memberships", "contracts"):
+            if key in changes:
+                try:
+                    changes[key] = getattr(edit(current, key, "set", changes[key], catalog), key)
+                except SettingError as problem:
+                    raise HTTPException(status_code=422, detail=str(problem)) from problem
         updated = replace(current, **changes)
         profile_store.save(updated)
+        settings_store.touch([k for k in changes if k in SETTINGS], "user", now_fn())
         return profile_out(updated)
+
+    @app.get("/settings")
+    def get_settings() -> dict[str, list[dict[str, Any]]]:
+        """Every setting the agent may edit: its kind, value, and who wrote it last."""
+        profile, meta = profile_store.load(), settings_store.meta()
+        return {"items": [
+            {"key": s.key, "kind": s.kind, "label": s.label,
+             "value": list(v) if isinstance(v := getattr(profile, s.key), tuple) else v,
+             "source": meta.get(s.key, {}).get("source"), "updated_at": meta.get(s.key, {}).get("updated_at")}
+            for s in SETTINGS.values()
+        ]}
+
+    @app.get("/settings/suggestions")
+    def get_setting_suggestions() -> dict[str, list[dict[str, Any]]]:
+        return {"suggestions": settings_store.pending()}
+
+    @app.post("/settings/suggestions/{suggestion_id}/accept")
+    def accept_setting_suggestion(suggestion_id: int) -> dict[str, Any]:
+        """Apply a pending suggestion; answers with the `setting_changed` card (its id can be undone)."""
+        try:
+            applied = editor.accept(suggestion_id)
+        except SettingError as problem:  # the profile moved on since it was suggested
+            raise HTTPException(status_code=409, detail=str(problem)) from problem
+        if applied is None:
+            raise HTTPException(status_code=404, detail="No such pending suggestion.")
+        return applied
+
+    @app.post("/settings/suggestions/{suggestion_id}/dismiss", status_code=204)
+    def dismiss_setting_suggestion(suggestion_id: int) -> Response:
+        if not editor.dismiss(suggestion_id):
+            raise HTTPException(status_code=404, detail="No such pending suggestion.")
+        return Response(status_code=204)
+
+    @app.post("/settings/changes/{change_id}/undo")
+    def undo_setting_change(change_id: int) -> ProfileOut:
+        """Put the values from before an applied change back."""
+        outcome = editor.undo(change_id)
+        if outcome == "missing":
+            raise HTTPException(status_code=404, detail="No such change.")
+        if outcome == "already":
+            raise HTTPException(status_code=409, detail="That change was already undone.")
+        return profile_out(profile_store.load())
 
     @app.get("/suggestions")
     def get_suggestions() -> dict[str, list[dict[str, str]]]:

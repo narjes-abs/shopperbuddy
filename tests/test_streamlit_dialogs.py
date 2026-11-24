@@ -32,13 +32,15 @@ def test_how_is_it_calculated_opens_the_product_page_with_the_breakdown(
         assert line in text
 
 
-def test_details_on_a_compare_tile_opens_that_products_page(
+def test_a_tap_on_a_compare_tile_opens_that_products_page(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = run_app(api_url, monkeypatch)
     at.chat_input[0].set_value("Headphones for flights under €300").run()
-    assert button_labels(at).count("Details ›") == 4
-    at = click(at, "Details ›")
+    tiles = [b.label for b in at.button if str(b.key).startswith("tile-")]
+    assert len(tiles) == 4 and all(label.startswith("Open ") for label in tiles)
+    assert "Details ›" not in button_labels(at)
+    at = click(at, tiles[0])
     assert not at.exception
     assert at.query_params["view"] == "product" and "How the total is made" in page_text(at)
 

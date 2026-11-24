@@ -8,10 +8,12 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from types import MappingProxyType
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Annotated, Any
 
+from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, tool
+from langgraph.prebuilt import InjectedState
 from langgraph.types import interrupt
 
 from shopperbuddy.catalog import Catalog
@@ -29,6 +31,12 @@ from shopperbuddy.deals import (
 from shopperbuddy.pricing import Benefit, SavingThresholds, format_money
 from shopperbuddy.memory import SCOPES, MemoryStore, memory_question, rescope, resolve_subject, should_ask
 from shopperbuddy.profile import ProfileStore
+from shopperbuddy.settings_registry import (
+    SettingError,
+    SettingsEditor,
+    SettingsStore,
+    describe_settings,
+)
 
 # Which tools each goal's agent may use (the router picks the goal; see `agent.build_graph`).
 GOAL_TOOLS: dict[str, tuple[str, ...]] = {
@@ -45,8 +53,9 @@ GOAL_TOOLS: dict[str, tuple[str, ...]] = {
         "recall",
         "remember",
         "move_memory",
+        "update_setting",
     ),
-    "discover": ("search_products", "recall", "remember", "move_memory"),
+    "discover": ("search_products", "recall", "remember", "move_memory", "update_setting"),
 }
 
 # Every tool the config can switch on or off (`[tools]`).
@@ -55,7 +64,7 @@ TOOL_NAMES: frozenset[str] = frozenset(n for names in GOAL_TOOLS.values() for n 
 }
 
 # Result types of the steps before the card: never streamed as results, never history cards.
-STEP_TYPES = {"unknown_metric", "product", "offers", "deals", "benefits", "cache_miss", "saved", "price_history", "memories", "remembered", "skipped"}
+STEP_TYPES = {"unknown_metric", "product", "offers", "deals", "benefits", "cache_miss", "saved", "price_history", "memories", "remembered", "skipped", "setting_changed", "setting_suggested", "tool_invalid"}
 
 SEARCH_HELP = (
     "Suggest products from the catalog for a need. Propose the metrics that matter for the need "
@@ -65,6 +74,29 @@ SEARCH_HELP = (
 )
 
 NOT_FOUND = {"type": "none", "message": "Not in the sample catalog."}
+
+UPDATE_SETTING_HELP = (
+    "Change one item of the shopper's Settings. mode 'apply' only when the shopper plainly states "
+    "it in their latest message; then pass `quote`, their own words copied exactly. Otherwise (a "
+    "hint, a guess, something from an earlier turn) use mode 'suggest': the shopper accepts it in "
+    "the app. op: add or remove for lists, set to replace a value (a list too). `reason` is one "
+    "short sentence for the shopper. For held_benefit_ids use benefit ids from get_shop_benefits. "
+    "Keys: {settings}."
+)
+QUOTE_MIN = 4
+
+
+def _plain(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def said_in_latest_message(quote: str, messages: Sequence[Any]) -> bool:
+    """True when `quote` appears in the shopper's latest message (case and spacing ignored)."""
+    latest = next((m for m in reversed(messages) if isinstance(m, HumanMessage)), None)
+    if latest is None or not isinstance(latest.content, str):
+        return False
+    wanted = _plain(quote)
+    return len(wanted) >= QUOTE_MIN and wanted in _plain(latest.content)
 
 
 def check_tool_switches(tools_enabled: Mapping[str, bool]) -> None:
@@ -275,6 +307,32 @@ def make_tools(
         ]
         return json.dumps({"type": "price_history", "product_id": product_id, "points": points})
 
+    editor = SettingsEditor(profile_store, SettingsStore(profile_store.path), catalog, now_fn)
+
+    @tool("update_setting", description=UPDATE_SETTING_HELP.format(settings=describe_settings()))
+    def update_setting_tool(
+        key: str,
+        op: str,
+        value: str | int | bool | list[str],
+        mode: str,
+        reason: str,
+        state: Annotated[dict[str, Any], InjectedState],
+        quote: str = "",
+    ) -> str:
+        """Change one Settings item (the description above is the one the model sees)."""
+        reason = " ".join(reason.split())[:200]
+        try:
+            if mode not in ("apply", "suggest"):
+                raise SettingError("mode must be apply or suggest")
+            if mode == "apply" and said_in_latest_message(quote, state["messages"]):
+                return json.dumps(editor.apply(key, op, value, reason, "agent"))
+            card = editor.suggest(key, op, value, reason)
+        except SettingError as problem:
+            return json.dumps({"type": "tool_invalid", "message": str(problem)})
+        if mode == "apply":  # the code, not the prompt, decides: no matching quote, no write
+            card["note"] = "Not applied: the shopper did not say this in their latest message. It is a suggestion."
+        return json.dumps(card)
+
     memory = memory_store or MemoryStore(profile_store.path)
 
     @tool("recall")
@@ -336,6 +394,7 @@ def make_tools(
         return json.dumps({"type": "remembered", "id": moved.id, "scope": moved.scope})
 
     everything = [
+        update_setting_tool,
         move_memory_tool,
         recall_tool,
         remember_tool,

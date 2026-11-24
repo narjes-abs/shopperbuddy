@@ -1,4 +1,4 @@
-"""Assumption mode at the ask bar: three steps over the stored `assumption_level` (UX 05, MVP 09)."""
+"""Assumption mode at the ask bar: a 3-stop slider over the stored `assumption_level` (UX 05, MVP 09)."""
 
 from __future__ import annotations
 
@@ -14,12 +14,7 @@ LINES = {
     BALANCED: "I ask when I'm unsure or when it changes your total.",
     JUST_PICK: "I rarely ask and use only the discounts you saved.",
 }
-CLOSE_KEY = "assumption_close"
-CLOSE_SCRIPT = (
-    "<script>for (const ms of [0, 150, 400]) setTimeout(() => document.querySelectorAll("
-    "'.st-key-assumption-mode [data-testid=\"stPopoverButton\"][aria-expanded=\"true\"]')"
-    ".forEach((b) => b.click()), ms)</script>"
-)
+FACE = "Profiling level"
 STORED = {ASK_MORE: 1, BALANCED: 3, JUST_PICK: 5}
 
 
@@ -34,36 +29,24 @@ def level_for(mode: str) -> int:
     return STORED[mode]
 
 
-def close_after_choice() -> None:
-    """Streamlit keeps a popover open across a rerun; this closes it once a choice was saved.
-    Call it outside the bottom bar."""
-    if st.session_state.pop(CLOSE_KEY, False):
-        st.html(CLOSE_SCRIPT, unsafe_allow_javascript=True)
-
-
 def render_control(client: ApiClient) -> None:
-    """The popover above the ask bar: the current mode on its face, both choices inside.
+    """The popover above the ask bar: "Profiling level" on its face, a 3-stop slider inside.
 
-    Choosing saves on the profile (applies from the next answer). With the API down it draws nothing.
+    The slider's title is the line for the chosen stop. Moving it saves on the profile (applies
+    from the next answer). With the API down it draws nothing.
     """
     try:
         current = mode_for(client.get_profile()["assumption_level"])
     except httpx.HTTPError:
         return
-    with st.popover(f"{current} ⌄", key="assumption-mode", help="How much I ask"):
-        for mode, line in LINES.items():
-            chosen = st.button(
-                mode,
-                key=f"assumption-{level_for(mode)}",
-                type="primary" if mode == current else "secondary",
-                width="stretch",
-            )
-            st.caption(line)
-            if chosen and mode != current:
-                try:
-                    client.put_profile(assumption_level=level_for(mode))
-                except httpx.HTTPError:
-                    st.error(API_DOWN)
-                    return
-                st.session_state[CLOSE_KEY] = True
-                st.rerun()
+    with st.popover(f"{FACE} ⌄", key="assumption-mode", help="How much I ask"):
+        # No widget key: the slider follows the stored level each run instead of keeping its own state.
+        with st.container(key="assumption-level"):
+            chosen = st.select_slider(LINES[current], options=list(LINES), value=current)
+        if chosen != current:
+            try:
+                client.put_profile(assumption_level=level_for(chosen))
+            except httpx.HTTPError:
+                st.error(API_DOWN)
+                return
+            st.rerun()

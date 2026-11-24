@@ -17,11 +17,11 @@ from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
 from shopperbuddy.catalog import Catalog
-from shopperbuddy.config import Settings
+from shopperbuddy.config import Backend, Settings
 from shopperbuddy.deals import parse_budget
 
 Goal = Literal["deal", "discover", "unclear"]
-ModelKind = Literal["demo", "openrouter"]
+ModelKind = Backend
 
 REPLY_BY_CARD = {
     "deal": "Here is the lowest total cost I found in the sample catalog.",
@@ -39,7 +39,12 @@ OTHER_REPLY = (
 )
 
 
-def _card(message: ToolMessage) -> dict[str, Any]:
+# Tool results that ride along with a card in the same round. They never count as the card shown.
+NOTE_TYPES = frozenset({"saved"})
+
+
+def tool_card(message: ToolMessage) -> dict[str, Any]:
+    """The JSON object a tool result carries, or {} when it is not one."""
     try:
         card = json.loads(str(message.content))
     except ValueError:
@@ -48,9 +53,9 @@ def _card(message: ToolMessage) -> dict[str, Any]:
 
 
 def _latest_card(messages: Sequence[BaseMessage]) -> dict[str, Any] | None:
-    """The newest tool result that is not a `saved` note (it comes in the same round as a card)."""
+    """The newest tool result that is not a note (see `NOTE_TYPES`)."""
     for m in reversed(messages):
-        if isinstance(m, ToolMessage) and (card := _card(m)).get("type") != "saved":
+        if isinstance(m, ToolMessage) and (card := tool_card(m)).get("type") not in NOTE_TYPES:
             return card
     return None
 
@@ -61,12 +66,9 @@ _PICK_WORDS = ("best one", "best fit", "first one", "top one", "that one", "this
 
 
 def _latest_compare(messages: Sequence[BaseMessage]) -> dict[str, Any] | None:
-    """The newest list shown, looking past refusals (`unknown_metric`) and `saved` notes."""
+    """The newest list shown, looking past refusals (`unknown_metric`) and notes."""
     for m in reversed(messages[:-1]):
-        if isinstance(m, ToolMessage) and (card := _card(m)).get("type") not in {
-            "saved",
-            "unknown_metric",
-        }:
+        if isinstance(m, ToolMessage) and (card := tool_card(m)).get("type") not in NOTE_TYPES | {"unknown_metric"}:
             return card if card.get("type") == "compare" else None
     return None
 
@@ -161,7 +163,7 @@ def demo_step(messages: Sequence[BaseMessage], catalog: Catalog) -> AIMessage:
             if not isinstance(m, ToolMessage):
                 break
             switched_off = switched_off or m.status == "error"
-            batch.append(_card(m))
+            batch.append(tool_card(m))
         if any(c.get("type") == "tool_failed" for c in batch):
             return AIMessage(content=FAILED_REPLY)
         if switched_off:
