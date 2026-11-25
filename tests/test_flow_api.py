@@ -96,7 +96,7 @@ def test_history_keeps_cards_after_a_restart(tmp_path: Path) -> None:
     assert [i["card"]["type"] for i in card_items] == ["deal"]
     assert card_items[0]["role"] == "assistant"
     assert card_items[0]["text"] == ""
-    assert items[0] == {"role": "shopper", "text": SONY, "card": None}
+    assert items[0] == {"role": "shopper", "text": SONY, "card": None, "advice": False}
     assert all(i["text"] or i["card"] for i in items)
 
 

@@ -28,8 +28,8 @@ scripts/dev.sh
 
 The API picks the **runner** (the model that drives the agent) at start:
 
-1. The Claude CLI, when `[model] start` names it (the shipped config does) and `claude` is on your `PATH`. Sign in to `claude` once with its own login. No key is needed. This runner is temporary and meant for desktop testing.
-2. OpenRouter, when `OPENROUTER_API_KEY` is set in `.env`.
+1. The Claude CLI, when `[model] start` names it and `claude` is on your `PATH`. Sign in to `claude` once with its own login. No key is needed. This runner is temporary and meant for desktop testing.
+2. OpenRouter, when `OPENROUTER_API_KEY` is set in `.env`. The shipped config starts here (`start = "openai/gpt-4.1-mini"`): fast and good at tool calls, a deal turn takes about 6 seconds.
 3. The **Demo model** otherwise. It routes to the same tools by fixed keyword rules, so the whole flow works on the **Sample catalog** (invented prices, labelled "Sample data").
 
 To force the Demo model on a machine that has `claude`, comment out the `start` line under `[model]` in `config/shopperbuddy.toml` and leave `OPENROUTER_API_KEY` empty. You can also pick **Demo** in Settings while the app runs (next paragraph). Example conversations below are labelled "Demo model".
@@ -92,7 +92,7 @@ Each call passes one wrapper in `agent.py`: it charges the call to the **Turn bu
 
 ## How a Deal search works
 
-A router picks the goal of each message (`deal`, `discover`, `profile` or `unclear`). The assistant then calls only the tools of that goal (`GOAL_TOOLS` in `src/shopperbuddy/tools.py`). `profile` is a message that only tells something about you, such as "I bank with Revolut and have PAYBACK": it gets the Settings and memory tools. During a search such a message stays in the search, whose tools include them. For a deal, `compute_total_cost` runs a staged search (`src/shopperbuddy/deal_stages.py`):
+A router picks the goal of each message (`deal`, `discover`, `profile`, `advice` or `unclear`). `advice` is a general shopping question such as "what should I look for in a winter jacket?"; it gets general advice with no prices, and so does a search that found nothing. The app marks that reply "General advice, not checked prices". The assistant then calls only the tools of that goal (`GOAL_TOOLS` in `src/shopperbuddy/tools.py`). `profile` is a message that only tells something about you, such as "I bank with Revolut and have PAYBACK": it gets the Settings and memory tools. During a search such a message stays in the search, whose tools include them. For a deal, `compute_total_cost` runs a staged search (`src/shopperbuddy/deal_stages.py`):
 
 1. **Prices:** every price source is asked for the product. Each shop keeps its cheapest offer, and only the `[budget] top_shops` cheapest shops (price plus shipping) go on.
 2. **Benefits:** every benefit source is asked about those shops only. `match_benefits` matches your free-text Settings names (banks, memberships, contracts) to the account benefits found here. A name that matches nothing is ignored.

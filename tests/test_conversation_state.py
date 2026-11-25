@@ -103,7 +103,7 @@ def test_a_turn_cut_off_by_a_stop_shows_interrupted_and_the_next_message_resumes
         events = post(after_restart, "did u find anything?")
         resumed = after_restart.get("/conversations/c1").json()
     assert lost["outcome"] == "interrupted"
-    assert lost["messages"][-1] == {"role": "assistant", "text": INTERRUPTED_MESSAGE, "card": None}
+    assert lost["messages"][-1] == {"role": "assistant", "text": INTERRUPTED_MESSAGE, "card": None, "advice": False}
     assert outcome_of(events) == "found"
     assert any(n == "result" and d["type"] == "deal" for n, d in events)
     assert RESUME_NOTE in model.seen
@@ -126,7 +126,12 @@ def test_outcome_found_question_and_clarify_with_the_demo(tmp_path: Path) -> Non
 
 def test_outcome_none_when_the_search_finds_nothing(tmp_path: Path) -> None:
     model = ScriptedChatModel(
-        script=[route_to("deal"), tool_call("deal_search", {"product": "Zorblax 9000"}), "Not in the catalog."]
+        script=[
+            route_to("deal"),
+            tool_call("deal_search", {"product": "Zorblax 9000"}),
+            "Not in the catalog.",
+            "General advice: check the maker's site.",
+        ]
     )
     with TestClient(create_app(make_settings(tmp_path), model, "demo")) as client:
         events = post(client, "Best price for Zorblax 9000")

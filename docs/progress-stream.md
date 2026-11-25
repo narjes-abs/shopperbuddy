@@ -12,12 +12,12 @@
 | `setting_suggested` | `{id, key, op, value, reason, label}` | The agent stored a Settings change as a suggestion; nothing changed yet. `id` is the suggestion id: `POST /settings/suggestions/{id}/accept` applies it, `.../dismiss` drops it, `GET /settings/suggestions` lists the pending ones. |
 | `token` | `{text}` | A chunk of the reply text. |
 | `budget_hit` | `{limit, message}` | A limit stopped the turn early. `limit` is `tool_calls`, `fetches`, `timeout` or `steps`. This is not an error: `final` follows. |
-| `final` | `{conversation_id, model, text, cards, card, more_available, outcome}` | Last event of every turn that did not fail. `cards` lists the turn's cards in order, the same cards the plain stream sends as `result` events (including a `none` card; setting events are not cards and are not in `cards`). `card` is the last of them that is not `none`, or null. `text` is the whole reply. `more_available` is true after a `budget_hit`. |
+| `final` | `{conversation_id, model, text, cards, card, more_available, outcome, advice}` | Last event of every turn that did not fail. `cards` lists the turn's cards in order, the same cards the plain stream sends as `result` events (including a `none` card; setting events are not cards and are not in `cards`). `card` is the last of them that is not `none`, or null. `text` is the whole reply. `more_available` is true after a `budget_hit`. `advice` is true when the text holds general advice (see below). |
 | `error` | `{message}` | The turn failed. It is the last event, and no `final` is sent. |
 
 ## Turn outcome
 
-`outcome` tells the client how the turn went, so the mascot is chosen from state and never from reply text. It is sent on `final` here, on the plain stream's `done` event (`{conversation_id, model, outcome}`), and as `outcome` on `GET /conversations/{id}` (the last turn, or null before the first one).
+`outcome` tells the client how the turn went, so the mascot is chosen from state and never from reply text. It is sent on `final` here, on the plain stream's `done` event (`{conversation_id, model, outcome, advice}`), and as `outcome` on `GET /conversations/{id}` (the last turn, or null before the first one).
 
 | Outcome | Meaning |
 |---|---|
@@ -35,6 +35,10 @@
 3. Exactly one `final`, or one `error`.
 
 A turn that stops on the quick question sends the `question` card as a `partial_result`, and that card is `final.card`. A clarify turn, which asks the shopper what they mean, sends only `token` events and then a `final` with `card` null.
+
+## General advice
+
+When a search finds nothing (a `none` card or a failed step, outcome `none`), or the shopper asks a general shopping question (router goal `advice`; outcome `clarify`, or during a search that search's own outcome, which the search keeps), the model answers in free text with general advice. That text arrives as one `token` (it is checked before it is sent: every sentence with a currency amount is dropped), never with a card, and `advice` is true on `final` and `done`. In `GET /conversations/{id}` the message carries `advice: true`. The client shows "General advice, not checked prices" under it. A turn that hit its budget gets no advice: its fixed line offers to continue.
 
 ## Budget
 

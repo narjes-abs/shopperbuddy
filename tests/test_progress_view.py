@@ -38,7 +38,7 @@ def test_reply_tokens_collects_ready_cards_reports_progress_and_stops_at_final()
     )
     text = "".join(reply_tokens(events, cards, lambda e: seen.append(e.kind)))
     assert text == "Here you go." and cards == [COMPARE]
-    assert seen == ["status", "partial_result"]
+    assert seen == ["status", "partial_result", "final"]  # final tells the page whether the reply is advice
 
 
 def test_the_status_line_says_what_runs_and_how_far() -> None:

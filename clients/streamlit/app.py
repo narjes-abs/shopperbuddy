@@ -35,14 +35,17 @@ ANSWER_KEY = "answer_choice"  # (choice id, label) of a tapped memory-question c
 QUESTION_KEY = "pq"  # the open memory question keeps one widget key in the live turn and after a rerun
 MASCOT_TURN_KEY = "mascot_turn"
 PROMISE = "I find the real total cost: price, delivery, fees, your discounts."
+ADVICE_NOTE = "General advice, not checked prices"  # under a reply no tool backs (`advice`)
 
 
 def merge_history(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Group history items into bubbles: consecutive assistant items become one (texts, then cards)."""
+    """Group history items into bubbles: consecutive assistant items become one (texts, then cards).
+    A bubble with general advice in it is marked `advice`."""
     groups: list[dict[str, Any]] = []
     for item in history:
         if not groups or groups[-1]["role"] != item["role"] or item["role"] == "shopper":
-            groups.append({"role": item["role"], "texts": [], "cards": []})
+            groups.append({"role": item["role"], "texts": [], "cards": [], "advice": False})
+        groups[-1]["advice"] = groups[-1]["advice"] or bool(item.get("advice"))
         if item["text"]:
             groups[-1]["texts"].append(item["text"])
         if item["card"]:
@@ -420,6 +423,8 @@ def main() -> None:
         with message:
             for text in group["texts"]:
                 st.write(text)
+            if group["advice"]:
+                st.caption(ADVICE_NOTE)
             # Only the newest, still unanswered question shows its choices.
             open_question = index == len(groups) - 1 and not pending
             for card_index, card in enumerate(group["cards"]):
@@ -482,6 +487,8 @@ def main() -> None:
             progress = progress_view.ProgressView(line, slot, conversation_id)
             with text:
                 st.write_stream(reply_tokens(events, cards, progress))
+                if progress.advice:
+                    st.caption(ADVICE_NOTE)
             progress.finish()
             more = st.session_state.setdefault(progress_view.MORE_KEY, {})
             more.pop(conversation_id, None)

@@ -12,7 +12,7 @@ from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 
-from shopperbuddy.agent import build_graph, turn_messages
+from shopperbuddy.agent import build_graph, is_advice, turn_messages
 from shopperbuddy.catalog import load_catalog
 from shopperbuddy.chat_models import DemoChatModel
 from shopperbuddy.profile import Profile, ProfileStore
@@ -77,7 +77,8 @@ def test_unknown_product_is_not_in_the_sample_catalog_and_the_outcome_is_none(tm
         state = run_state(tmp_path, Profile(benefits_answered=True), text)
         (card,) = cards(state["messages"])
         assert card["type"] == "none"
-        assert "not in the sample catalog" in str(state["messages"][-1].content)
+        assert "not in the sample catalog" in str(state["messages"][-2].content)
+        assert is_advice(state["messages"][-1])  # general advice follows, never a card
         assert state["outcome"] == "none"
 
 

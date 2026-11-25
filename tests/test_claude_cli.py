@@ -218,7 +218,7 @@ def test_the_router_gets_its_goal_from_a_forced_route_call() -> None:
 
 def settings_with_cli(tmp_path: Path, **changes: Any) -> Settings:
     shipped = load_settings(Path("config/shopperbuddy.toml"), env={})
-    fields = {"threads_path": tmp_path / "t.sqlite", "app_path": tmp_path / "a.sqlite", "model_api_key": None}
+    fields = {"threads_path": tmp_path / "t.sqlite", "app_path": tmp_path / "a.sqlite", "model_api_key": None, "model_start": "sonnet"}
     return replace(shipped, **{**fields, **changes})
 
 
@@ -323,7 +323,7 @@ def test_a_cli_that_answers_text_for_the_ping_is_not_switched_to(
 def test_openrouter_still_needs_a_key_to_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with_claude(monkeypatch, False)
     with TestClient(create_app(settings_with_cli(tmp_path))) as client:
-        response = client.put("/models/active", json={"id": "openai/gpt-4o-mini"})
+        response = client.put("/models/active", json={"id": "openai/gpt-4.1-mini"})
     assert (response.status_code, response.json()["reason"]) == (409, "no_key")
 
 
@@ -334,5 +334,5 @@ def test_the_choices_table_lists_the_three_runners_in_order() -> None:
         ("OpenRouter", "openrouter"),
         ("Claude CLI", "claude_cli"),
     ]
-    assert shipped.model_start == "sonnet" and shipped.developer_panel is True
+    assert shipped.model_start == "openai/gpt-4.1-mini" and shipped.developer_panel is True
     assert ModelChoice("sonnet", "Claude CLI", "claude_cli") in shipped.model_choices

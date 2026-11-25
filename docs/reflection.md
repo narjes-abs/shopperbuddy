@@ -52,7 +52,7 @@ A Deal search is not one lookup. The next step depends on what the last one foun
 
 - a fresh **Cached deal** ends the search after two tool calls;
 - a missing answer about the shopper's discounts turns into a **Quick question** before any total;
-- no matching product stops the search with a plain "not found";
+- no matching product stops the search with a plain "not found", followed by general advice (what to look for, where to look) with every price sentence stripped in code;
 - a failed tool stops politely instead of guessing;
 - an unsure fact about the shopper is saved or asked about, depending on the **Assumption level**.
 

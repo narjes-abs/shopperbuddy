@@ -98,10 +98,10 @@
       "id": "route",
       "label": "Router picks goal",
       "look": "step",
-      "sub": "deal, discover, unclear",
-      "what": "The router decides whether the shopper wants a deal, wants help choosing, or is unclear.",
+      "sub": "deal, discover, profile",
+      "what": "The router decides whether the shopper wants a deal, wants help choosing, asks a general shopping question (advice), only tells something about themselves (profile), or is unclear.",
       "when": "At the start of every turn.",
-      "how": "The model answers through a Route tool; a follow-up that is unclear keeps the conversation's goal. Unclear gets one clarifying question and no tools.",
+      "how": "The model answers through a Route tool; a follow-up that is unclear keeps the conversation's goal. Unclear gets one clarifying question and no tools. A general question, or a search that found nothing, gets general advice with no prices, labelled in the app.",
       "tag": "LLM"
     },
     {
@@ -110,7 +110,7 @@
       "look": "step",
       "sub": "only its goal's tools",
       "what": "The goal agent calls catalog, offer, deal, benefit, memory and settings tools.",
-      "when": "After the router picked deal or discover.",
+      "when": "After the router picked deal, discover or profile.",
       "how": "Each goal sees only its own tools (GOAL_TOOLS); every call is charged to the turn budget.",
       "tag": "LLM",
       "opens": "tools"
@@ -286,7 +286,7 @@
       "sub": "picks the next tool",
       "what": "The model step that chooses which tools to call.",
       "when": "Loops until it answers or hits the iteration limit (12).",
-      "how": "Facts reach it as a separate data message, never in the system prompt.",
+      "how": "Facts reach it as a separate data message, never in the system prompt. A profile turn sees only the memory and update_setting tools.",
       "tag": "LLM"
     },
     {
@@ -873,6 +873,13 @@
       "to": "catalog",
       "look": "purple",
       "label": "adds products"
+    },
+    {
+      "from": "goalagent",
+      "to": "updatesetting",
+      "look": "dark",
+      "label": "profile",
+      "maybe": true
     }
   ],
   "views": [
@@ -938,7 +945,8 @@
         "getproduct",
         "offers",
         "compute",
-        "searchproducts"
+        "searchproducts",
+        "updatesetting"
       ],
       "groups": [
         {

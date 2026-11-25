@@ -58,8 +58,8 @@ def test_send_streams_tokens_then_done_and_history_keeps_both(api_url: str) -> N
     reply = "".join(e.data["text"] for e in events if e.kind == "token")
     assert "Demo model" in reply
     assert client.history("abc") == [
-        {"role": "shopper", "text": "hello", "card": None},
-        {"role": "assistant", "text": reply, "card": None},
+        {"role": "shopper", "text": "hello", "card": None, "advice": False},
+        {"role": "assistant", "text": reply, "card": None, "advice": False},
     ]
 
 

@@ -1,12 +1,12 @@
 [model]
-name = "openai/gpt-4o-mini"
+name = "openai/gpt-4.1-mini"
 base_url = "https://openrouter.ai/api/v1"
 # Optional. Seconds each probe of the model check may take. Default 15.
 check_timeout_s = 15
 # Optional. The id of the [[model.choices]] entry to start with. The Claude CLI needs `claude` on
 # the PATH; without it, or without this line, the start is OpenRouter when OPENROUTER_API_KEY is
 # set and Demo otherwise.
-start = "sonnet"
+start = "openai/gpt-4.1-mini"
 
 # The runners the developer allows: Demo, OpenRouter, or the local Claude CLI (`claude`, signed in
 # once with its own login, no key). The picker above the chat can switch between these once
@@ -17,7 +17,7 @@ label = "Demo"
 backend = "demo"
 
 [[model.choices]]
-id = "openai/gpt-4o-mini"
+id = "openai/gpt-4.1-mini"
 label = "OpenRouter"
 backend = "openrouter"
 

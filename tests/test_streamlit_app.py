@@ -317,3 +317,19 @@ def test_a_message_the_api_rejects_shows_a_friendly_line_not_an_error(
     assert REJECTED_LINE in text
     assert "422" not in text and "Traceback" not in text
     assert "connection to the assistant dropped" not in text
+
+
+def test_general_advice_carries_its_note_live_and_after_reload(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    at = run_app(api_url, monkeypatch)
+    at.chat_input[0].set_value("What should I look for in a winter jacket?").run()
+    assert not at.exception
+    assert [c.value for c in at.caption].count("General advice, not checked prices") == 1
+    conversation = at.query_params["c"]
+    reloaded = run_app(api_url, monkeypatch, conversation=conversation[0] if isinstance(conversation, list) else conversation)
+    assert [c.value for c in reloaded.caption].count("General advice, not checked prices") == 1
+
+
+def test_a_plain_clarifying_reply_has_no_general_advice_note(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    at = run_app(api_url, monkeypatch)
+    at.chat_input[0].set_value("hello").run()
+    assert "General advice, not checked prices" not in [c.value for c in at.caption]

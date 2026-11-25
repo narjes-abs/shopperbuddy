@@ -73,7 +73,7 @@ def parse_sse(lines: Iterable[str]) -> Iterator[StreamEvent]:
 
 
 PROGRESS = "?progress=true"
-PROGRESS_KINDS = ("status", "partial_result", "budget_hit", "setting_changed", "setting_suggested")
+PROGRESS_KINDS = ("status", "partial_result", "budget_hit", "setting_changed", "setting_suggested", "final")
 REJECTED = "I can't take that message. Try rephrasing it."
 STREAM_BROKE = "The connection to the assistant dropped. Please try again."
 
@@ -86,8 +86,8 @@ def reply_tokens(
     """Texts for st.write_stream: tokens as they come, an error's message, stop at done or final.
 
     `result` and `partial_result` events are not text: their cards are appended to `cards` for the caller to
-    draw (a `none` result is no card). `status`, `partial_result` and `budget_hit` also go to `on_progress`,
-    so the page can show what is ready while the reply is written.
+    draw (a `none` result is no card). `status`, `partial_result`, `budget_hit` and `final` also go to
+    `on_progress`, so the page can show what is ready while the reply is written.
     """
     try:
         for event in events:
@@ -125,7 +125,7 @@ class ApiClient:
         return str(self._get("/health")["model"])
 
     def history(self, conversation_id: str) -> list[dict[str, Any]]:
-        """Items `{role, text, card}`; `card` is a card dict or None."""
+        """Items `{role, text, card, advice}`; `card` is a card dict or None, `advice` marks general advice."""
         return self.conversation(conversation_id)[0]
 
     def conversation(

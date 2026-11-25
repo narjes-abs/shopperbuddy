@@ -2,10 +2,17 @@
 
 With `route=True` (the API) a request flows like this:
 
-    START -> router -> assistant <-> tools -> finish -> END     goal "deal", "discover" or
-                   \\-> clarify -> finish -> END                 "profile": the assistant sees
-                                                                that goal's tools
-                                                                goal "unclear": ask, no tools
+    START -> router -> assistant <-> tools -> [advise] -> finish -> END   goal "deal", "discover"
+                   |                                                    or "profile": that
+                   |                                                    goal's tools
+                   |-> clarify -> finish -> END                         goal "unclear": ask
+                   \\-> advise -> finish -> END                          goal "advice"
+
+General advice is the reply when no tool backs one: a search turn whose tools found nothing
+(outcome "none", see `advice_due`), or a general shopping question no tool covers (goal
+"advice", answered even during a search, which it leaves active). It is free model text under ADVICE_PROMPT, held back from the token stream,
+stripped of every sentence with a currency amount (`guard.strip_prices`) and marked with
+`is_advice`, so the client labels it. It never carries a card, price, total or shop.
 
 "deal" and "discover" are searches: a follow-up keeps them. "profile" is a message that only
 tells something about the shopper (a bank, a membership, a preference); it gets the Settings and
@@ -40,14 +47,15 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.config import get_stream_writer
-from langgraph.prebuilt import ToolNode, tools_condition
+from langgraph.constants import TAG_NOSTREAM
+from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolCallRequest, ToolInvocationError
 from langgraph.types import Command
 from pydantic import BaseModel, ValidationError
 
 from shopperbuddy.budget import WRAP_UP_TEXT, TurnSpend, budget_hit_note, trim_for_model
 from shopperbuddy.chat_models import NOTE_TYPES, DemoChatModel, Goal, demo_route, tool_card
-from shopperbuddy.guard import neutralize
+from shopperbuddy.guard import neutralize, strip_prices
 from shopperbuddy.memory import ProfileQuestion
 from shopperbuddy.tools import GOAL_TOOLS
 
@@ -73,14 +81,34 @@ ROUTE_INSTRUCTION = (
     "Pick the goal of the shopper's last message by calling the Route tool: 'deal' to find "
     "where to buy one named product, 'discover' to suggest products for a need, 'profile' when "
     "the shopper only tells something about themselves (a bank, a card, a membership, a "
-    "discount they hold, a preference or budget to keep) or asks what is remembered, 'unclear' "
-    "when it is none of these."
+    "discount they hold, a preference or budget to keep) or asks what is remembered, 'advice' "
+    "for a general shopping question or a request for ideas that names no product to look up "
+    "(what to look for, how to choose, what matters, gift ideas for someone), 'unclear' when it "
+    "is none of these."
 )
 CLARIFY_PROMPT = (
     "You are ShopperBuddy, a friendly shopping assistant. The shopper's request is not clear "
     "yet. Ask one short question: which product, or what need. Do not invent products or prices. "
     "You can look products and prices up as soon as the shopper names one; never say you cannot."
 )
+ADVICE_PROMPT = (
+    "You are ShopperBuddy, a friendly shopping assistant. No tool found data for the shopper's "
+    "last message, so answer it with general shopping advice only: what to look for, typical "
+    "features, which kinds of shops or sites to check, and one or two questions that would "
+    "narrow it down. Never state a price, a price range, a total or a discount, and never say "
+    "that a shop has the product or has it in stock. Do not repeat that nothing was found. Start "
+    "by saying this is general advice, not checked prices. At most five short bullet points."
+)
+ADVICE_FALLBACK = (
+    "General advice, not checked prices: compare a few shops, check delivery costs and return "
+    "terms, and read recent reviews. Tell me a product name and I will look up real prices."
+)
+DEMO_ADVICE = (
+    "General advice, not checked prices: decide what matters most to you (size, quality, "
+    "warranty), compare a few shops, and check delivery costs and return terms before you buy. "
+    "Name a product and I will look up real prices."
+)
+ADVICE_MARK = "general_advice"  # response_metadata key on an advice reply; never sent to a provider
 ACTIVE_NOTE = (
     "This conversation is a '{goal}' search{about}. A follow-up that names no new product or need "
     "(a nudge, a yes, 'any cheaper?') continues it."
@@ -180,6 +208,7 @@ ProfileAsked = Literal["not_yet", "just_asked", "done"]
 
 TurnOutcome = Literal["found", "none", "question", "clarify", "failed", "interrupted"]
 FOUND_TYPES = frozenset({"deal", "compare", "offer"})
+EMPTY_LOOKUP_TYPES = frozenset({"none", TOOL_FAILED["type"]})  # see `advice_due`
 
 
 class AgentState(MessagesState):
@@ -191,6 +220,25 @@ class AgentState(MessagesState):
     outcome: TurnOutcome  # of the last finished turn
     resume: bool  # this turn answers a message a cut-off turn left unanswered
     profile_asked: ProfileAsked  # where this conversation is with the profile question
+    advice: bool  # this turn is a general question: answered with general advice, no tools
+
+
+def is_advice(message: BaseMessage) -> bool:
+    """True for a general-advice reply (see the module docstring)."""
+    return isinstance(message, AIMessage) and bool(message.response_metadata.get(ADVICE_MARK))
+
+
+ADVICE_CONTEXT = 8  # recent messages the advice model reads
+
+
+def advice_input(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
+    """What the advice model reads: the recent shopper messages and text replies, no tool
+    data, so it has nothing to quote a price from."""
+    talk: list[BaseMessage] = [
+        m for m in messages
+        if isinstance(m, HumanMessage) or (isinstance(m, AIMessage) and not m.tool_calls and m.content)
+    ]
+    return talk[-ADVICE_CONTEXT:]
 
 
 def turn_messages(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
@@ -199,14 +247,10 @@ def turn_messages(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
     return list(messages[last + 1 :])
 
 
-def finished_turn(state: AgentState) -> dict[str, Any]:
-    """The conversation state at the end of a turn, from the cards the turn's tools returned."""
+def turn_outcome(state: AgentState) -> TurnOutcome:
+    """How the current turn went, from the cards its tools returned."""
     cards = [tool_card(m) for m in turn_messages(state["messages"]) if isinstance(m, ToolMessage)]
-    found = [c for c in cards if c.get("type") in FOUND_TYPES]
-    subject = state.get("subject", "")
-    if found:
-        card = found[-1]
-        subject = str(card.get("need") or (card.get("product") or {}).get("name") or card.get("title") or subject)
+    found = any(c.get("type") in FOUND_TYPES for c in cards)
     outcome: TurnOutcome
     if found:
         outcome = "found"
@@ -218,6 +262,27 @@ def finished_turn(state: AgentState) -> dict[str, Any]:
         outcome = "found"  # a follow-up that searched nothing new keeps the result it is about
     else:
         outcome = "none"
+    return outcome
+
+
+def advice_due(state: AgentState) -> bool:
+    """The one rule for general advice after a search turn: a lookup came back empty (not
+    found, or a failed step) and nothing was found. A turn that only saved a setting, called
+    no tool, or hit its budget (its fixed line offers to continue) keeps its reply as it is."""
+    cards = (tool_card(m) for m in turn_messages(state["messages"]) if isinstance(m, ToolMessage))
+    empty = any(c.get("type") in EMPTY_LOOKUP_TYPES for c in cards)
+    return empty and turn_outcome(state) == "none"
+
+
+def finished_turn(state: AgentState) -> dict[str, Any]:
+    """The conversation state at the end of a turn, from the cards the turn's tools returned."""
+    cards = [tool_card(m) for m in turn_messages(state["messages"]) if isinstance(m, ToolMessage)]
+    found = [c for c in cards if c.get("type") in FOUND_TYPES]
+    subject = state.get("subject", "")
+    if found:
+        card = found[-1]
+        subject = str(card.get("need") or (card.get("product") or {}).get("name") or card.get("title") or subject)
+    outcome = turn_outcome(state)
     asked: ProfileAsked = state.get("profile_asked", "not_yet")
     if asked == "just_asked":
         asked = "done"
@@ -310,9 +375,10 @@ def build_graph(
         else:
             goal = await classify(chosen, messages, [*context, *conversation_notes(state)])
         active = state.get("goal")
-        if goal in ("unclear", "profile") and active in SEARCH_GOALS:
+        advice = goal == "advice"
+        if goal in ("unclear", "profile", "advice") and active in SEARCH_GOALS:
             goal = active  # a follow-up keeps the search; its tools cover a profile statement
-        return {"goal": goal, "turn": "running", "resume": state.get("turn") == "running"}
+        return {"goal": goal, "advice": advice, "turn": "running", "resume": state.get("turn") == "running"}
 
     async def assistant(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         # Fail closed: in route mode an unknown goal gets no tools (the edge below never sends one).
@@ -341,6 +407,24 @@ def build_graph(
             [SystemMessage(CLARIFY_PROMPT), *state["messages"]]
         )
         return {"messages": [reply]}
+
+    async def advise(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+        """General advice when no tool backs a reply. The model's tokens are not streamed: the
+        whole text is checked for prices first, then sent as one message."""
+        chosen = turn_model(config)
+        if isinstance(chosen, DemoChatModel):
+            text = DEMO_ADVICE
+        else:
+            try:
+                reply = await chosen.ainvoke(
+                    [SystemMessage(ADVICE_PROMPT), *advice_input(state["messages"])],
+                    config={"tags": [TAG_NOSTREAM]},
+                )
+                text = strip_prices(str(reply.content)) or ADVICE_FALLBACK
+            except Exception:
+                logger.exception("advice: the model call failed; sending the fixed line")
+                text = ADVICE_FALLBACK  # the turn's own result (none) stands either way
+        return {"messages": [AIMessage(text, response_metadata={ADVICE_MARK: True})]}
 
     async def wrap_up(state: AgentState) -> dict[str, Any]:
         """The turn's budget ran out: end in code with a fixed line, no further model call."""
@@ -383,9 +467,17 @@ def build_graph(
     builder.add_node("tools", guarded_tools)
     builder.add_node("wrap_up", wrap_up)
     builder.add_node("finish", finish)
-    builder.add_conditional_edges("assistant", tools_condition, {"tools": "tools", END: "finish"})
+    def after_reply(state: AgentState) -> str:
+        last = state["messages"][-1]
+        if isinstance(last, AIMessage) and last.tool_calls:
+            return "tools"
+        return "advise" if advice_due(state) else "finish"
+
+    builder.add_node("advise", advise)
+    builder.add_conditional_edges("assistant", after_reply, {"tools": "tools", "advise": "advise", "finish": "finish"})
     builder.add_conditional_edges("tools", after_tools, {"assistant": "assistant", "wrap_up": "wrap_up"})
     builder.add_edge("wrap_up", "finish")
+    builder.add_edge("advise", "finish")
     builder.add_edge("finish", END)
     if route:
         builder.add_node("router", router)
@@ -393,8 +485,8 @@ def build_graph(
         builder.add_edge(START, "router")
         builder.add_conditional_edges(
             "router",
-            lambda state: state["goal"] if state["goal"] in GOAL_TOOLS else "clarify",
-            {"deal": "assistant", "discover": "assistant", "profile": "assistant", "clarify": "clarify"},
+            lambda state: "advice" if state.get("advice") else state["goal"] if state["goal"] in GOAL_TOOLS else "clarify",
+            {"deal": "assistant", "discover": "assistant", "profile": "assistant", "advice": "advise", "clarify": "clarify"},
         )
         builder.add_edge("clarify", "finish")
     else:

@@ -21,7 +21,7 @@ from shopperbuddy.catalog import Catalog
 from shopperbuddy.config import Backend, Settings
 from shopperbuddy.deals import parse_budget
 
-Goal = Literal["deal", "discover", "profile", "unclear"]
+Goal = Literal["deal", "discover", "profile", "advice", "unclear"]
 ModelKind = Backend
 
 REPLY_BY_CARD = {
@@ -37,6 +37,14 @@ NONE_REPLY = "That is not in the sample catalog. Try a product like the Sony hea
 OTHER_REPLY = (
     "I am the Demo model and know only the sample catalog. Try asking for the best price of "
     "the Sony headphones, or for headphones for flights under a budget."
+)
+
+
+# A general shopping question the Demo router answers with general advice (goal "advice").
+GENERAL_QUESTION = re.compile(
+    r"\b(?:what\s+(?:should|do)\s+i\s+look\s+for|what\s+to\s+look\s+for|how\s+(?:do\s+i\s+|to\s+)choose"
+    r"|help\s+me\s+(?:choose|pick|find)|tips\s+for|what\s+matters)\b",
+    re.I,
 )
 
 
@@ -250,6 +258,8 @@ def demo_route(messages: Sequence[BaseMessage], catalog: Catalog, about: str | N
         return "deal"
     if _changed_metrics(text, messages, catalog) is not None or catalog.find_category(text):
         return "discover"
+    if GENERAL_QUESTION.search(text) and about is None:
+        return "advice"  # before the follow-up rules: a general question mid-search gets advice
     if _unknown_product(text, catalog) is not None:
         return "deal"  # a named product the catalog lacks: the deal tools say so
     latest = _latest_card(messages)

@@ -111,6 +111,7 @@ class FinalEvent(StreamEvent):
     card: dict[str, Any] | None
     more_available: bool
     outcome: TurnOutcome  # found | none | question | clarify | failed (see docs/progress-stream.md)
+    advice: bool = False  # the text is general advice no tool backs: label it, it holds no prices
 
 
 class ErrorEvent(StreamEvent):

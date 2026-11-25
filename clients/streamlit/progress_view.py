@@ -61,6 +61,7 @@ class ProgressView:
         self.slot = slot
         self.ready: list[dict[str, Any]] = []
         self.budget_hit = False
+        self.advice = False  # the reply is general advice no tool backs (the `final` event says so)
 
     def __call__(self, event: StreamEvent) -> None:
         if event.kind == "status":
@@ -72,6 +73,8 @@ class ProgressView:
                 self.slot.markdown(rows_html(self.ready), unsafe_allow_html=True)
         elif event.kind == "budget_hit":
             self.budget_hit = True
+        elif event.kind == "final":
+            self.advice = bool(event.data.get("advice"))
         elif event.kind in ("setting_changed", "setting_suggested"):
             setting_changes.record(self.conversation_id, event.kind, event.data)
 

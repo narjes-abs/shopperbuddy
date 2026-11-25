@@ -25,7 +25,7 @@ from langgraph.errors import GraphRecursionError
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from shopperbuddy.agent import FOUND_TYPES, TOOL_FAILED, TurnOutcome, build_graph
+from shopperbuddy.agent import FOUND_TYPES, TOOL_FAILED, TurnOutcome, build_graph, is_advice
 from shopperbuddy.budget import BUDGET_HIT_TYPE, WRAP_UP_TEXT, TurnSpend
 from shopperbuddy.catalog import Catalog, benefit_label, load_catalog
 from shopperbuddy.open_catalog import make_open_catalog
@@ -101,6 +101,7 @@ class HistoryItem(BaseModel):
     role: Literal["shopper", "assistant"]
     text: str
     card: dict[str, Any] | None = None
+    advice: bool = False  # general advice: no tool backs this text (see agent.is_advice)
 
 
 class BenefitOut(BaseModel):
@@ -172,6 +173,9 @@ class ProfileIn(BaseModel):
 
 # The graph nodes whose model output is the shopper-facing reply (see `agent.build_graph`).
 ASSISTANT_NODES = {"assistant", "clarify"}
+# Nodes whose reply arrives whole (never as tokens): the fixed wrap-up line, and general advice,
+# which is checked for prices before it is sent.
+WHOLE_REPLY_NODES = {"wrap_up", "advise"}
 CARD_TYPES = {"deal", "question", "compare", "offer"}
 # Streamed as `result` events; `none` is never a history card.
 STREAM_TYPES = CARD_TYPES | {"none"}
@@ -465,6 +469,7 @@ def create_app(
         stopped: StopReason | None = None
         round_label, round_total, round_done = "", 0, 0
         outcome: TurnOutcome = "failed"
+        advice = False
         live.add(conversation_id)
         try:
             async with asyncio.timeout(settings.budget.turn_timeout_s):
@@ -499,11 +504,12 @@ def create_app(
                         and isinstance(chunk, AIMessageChunk)
                         and isinstance(chunk.content, str)
                         and chunk.content
-                    ) or (node == "wrap_up" and isinstance(chunk, AIMessage) and isinstance(chunk.content, str)):
-                        text.append(str(chunk.content))
-                        yield TokenEvent(text=str(chunk.content)).sse() if progress else sse(
-                            "token", {"text": chunk.content}
-                        )
+                    ) or (node in WHOLE_REPLY_NODES and isinstance(chunk, AIMessage) and isinstance(chunk.content, str)):
+                        advice = advice or is_advice(chunk)
+                        # A whole reply after streamed text starts a new paragraph.
+                        piece = ("\n\n" if text and node in WHOLE_REPLY_NODES else "") + str(chunk.content)
+                        text.append(piece)
+                        yield TokenEvent(text=piece).sse() if progress else sse("token", {"text": piece})
                     if (
                         not progress
                         and not searching_sent
@@ -549,7 +555,7 @@ def create_app(
         if last_result is not None:
             index.set_last_result(conversation_id, last_result)
         if not progress:
-            yield sse("done", {"conversation_id": conversation_id, "model": turn_kind, "outcome": outcome})
+            yield sse("done", {"conversation_id": conversation_id, "model": turn_kind, "outcome": outcome, "advice": advice})
             return
         if stopped is not None:
             yield BudgetHitEvent(limit=stopped, message=WRAP_UP_TEXT).sse()
@@ -562,6 +568,7 @@ def create_app(
             card=shown[-1] if shown else None,
             more_available=stopped is not None,
             outcome=outcome,
+            advice=advice,
         ).sse()
 
     @app.post("/conversations/{conversation_id}/messages")
@@ -651,7 +658,7 @@ def create_app(
                 if isinstance(m, HumanMessage):
                     messages.append(HistoryItem(role="shopper", text=text))
                 else:
-                    messages.append(HistoryItem(role="assistant", text=text))
+                    messages.append(HistoryItem(role="assistant", text=text, advice=is_advice(m)))
         pending = await open_question(request.app.state.graph, conversation_id)
         outcome: TurnOutcome | None = state.values.get("outcome")
         if pending is not None:

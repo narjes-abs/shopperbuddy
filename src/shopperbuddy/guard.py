@@ -74,3 +74,33 @@ def neutralize(data: Any) -> Any:
     if isinstance(data, list | tuple):
         return [neutralize(v) for v in data]
     return data
+
+
+_CURRENCY = r"(?:[€$£]|\b(?:EUR|USD|GBP|euros?|dollars?)(?![a-z]))"
+_AMOUNT = r"\d[\d.,]*(?:\s?[kK]\b)?"
+_PRICE = re.compile(rf"{_CURRENCY}\s?{_AMOUNT}|{_AMOUNT}\s?{_CURRENCY}", re.I)
+_BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")  # "199.99" has no space after the dot, so it stays whole
+
+
+def has_price(text: str) -> bool:
+    """True when the text holds a currency amount (€199, 199 EUR, $20, 20 dollars)."""
+    return _PRICE.search(_normalize(text)) is not None
+
+
+def strip_prices(text: str) -> str:
+    """The text without every sentence that holds a currency amount, line by line.
+
+    For model text that no tool backs (general advice): the model never states a price, so a
+    sentence that does is dropped here rather than trusted to the prompt. "" when nothing is left.
+    """
+    if not has_price(text):
+        return text.strip()
+    lines = []
+    for line in _normalize(text).splitlines():
+        bullet = _BULLET.match(line)
+        marker = bullet.group(0) if bullet else ""
+        kept = " ".join(s for s in _SENTENCE_END.split(line[len(marker):]) if not _PRICE.search(s))
+        if kept.strip() or not line.strip():
+            lines.append(marker + kept)
+    return "\n".join(lines).strip()
