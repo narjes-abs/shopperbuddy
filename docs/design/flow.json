@@ -296,7 +296,7 @@
       "sub": "get_product, get_cached_deal",
       "what": "Finds the named product, then returns a saved deal card when one is fresh.",
       "when": "Deal goal, first two tool calls.",
-      "how": "A cache hit ends the search in two calls; not found says 'Not in the sample catalog'.",
+      "how": "A cache hit ends the search in two calls; a product the catalog lacks is looked up first.",
       "tag": "tool"
     },
     {
@@ -326,8 +326,9 @@
       "sub": "Compare grid for a need",
       "what": "Narrows the catalog by the metrics that matter for a need.",
       "when": "Discover goal.",
-      "how": "Called again with the full list when a metric is added or dropped.",
-      "tag": "tool"
+      "how": "Called again with the full list when a metric is added or dropped. A need outside the categories is looked up and compared by total cost.",
+      "tag": "tool",
+      "opens": "lookup"
     },
     {
       "id": "dealcache",
@@ -341,23 +342,34 @@
     },
     {
       "id": "catalog",
-      "label": "Sample catalog",
+      "label": "Catalog (a cache)",
       "look": "amber",
-      "sub": "products, shops, benefits",
-      "what": "The seeded catalog with invented prices, labelled Sample data.",
-      "when": "Today the only source for both stages.",
-      "how": "Read-only for the model.",
-      "tag": "catalog.py"
+      "sub": "sample + looked-up products",
+      "what": "The seeded sample catalog plus every product a lookup found. Sample offers are labelled Sample data; looked-up offers are real.",
+      "when": "Read by every deal and discover tool, as it is at that moment.",
+      "how": "Read-only for the model; it grows only through lookups.",
+      "tag": "open_catalog.py"
     },
     {
       "id": "livesites",
-      "label": "Live price sites",
+      "label": "CHECK24 lookup",
       "look": "purple",
-      "sub": "planned, not built yet",
-      "what": "Outside price and cashback sources for products outside the catalog.",
-      "when": "Not built yet; the stage code has a slot for outside sources.",
-      "how": "Each outside call would charge one fetch of the turn budget.",
-      "tag": "planned"
+      "sub": "search page, then product page",
+      "what": "Finds a product the catalog lacks: the search result that names every word of the request (no accessory, no far cheaper outlier), then that product's shop list.",
+      "when": "get_product or deal_search finds no catalog product, or search_products gets a need outside the categories.",
+      "how": "Each page charges one fetch of the turn budget; an unreadable page is retried once and never kept.",
+      "tag": "open_catalog.py",
+      "opens": "lookup"
+    },
+    {
+      "id": "lookupstore",
+      "label": "Looked-up products",
+      "look": "amber",
+      "sub": "app.sqlite, fresh 24 h",
+      "what": "Every product a lookup found, with its offers, and lookups that found nothing.",
+      "when": "Read before any fetch; a lookup repeats only after [open_catalog] fresh_hours.",
+      "how": "Products get the category general_lookup and no metrics: Discovery compares them by total cost only.",
+      "tag": "open_catalog.py"
     },
     {
       "id": "pricestage",
@@ -717,8 +729,7 @@
       "from": "livesites",
       "to": "pricestage",
       "look": "purple",
-      "label": "gives prices",
-      "maybe": true
+      "label": "gives prices"
     },
     {
       "from": "pricestage",
@@ -836,6 +847,32 @@
       "to": "gettrends",
       "look": "blue",
       "label": "serves cards"
+    },
+    {
+      "from": "getproduct",
+      "to": "livesites",
+      "look": "dark",
+      "label": "unknown",
+      "maybe": true
+    },
+    {
+      "from": "searchproducts",
+      "to": "livesites",
+      "look": "dark",
+      "label": "new need",
+      "maybe": true
+    },
+    {
+      "from": "livesites",
+      "to": "lookupstore",
+      "look": "grey",
+      "label": "keeps finds"
+    },
+    {
+      "from": "lookupstore",
+      "to": "catalog",
+      "look": "purple",
+      "label": "adds products"
     }
   ],
   "views": [
@@ -927,6 +964,18 @@
         "mathrule",
         "rank",
         "dealcard"
+      ]
+    },
+    {
+      "id": "lookup",
+      "parent": "tools",
+      "title": "Open catalog lookup",
+      "boxes": [
+        "getproduct",
+        "searchproducts",
+        "livesites",
+        "lookupstore",
+        "catalog"
       ]
     },
     {

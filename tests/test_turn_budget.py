@@ -230,3 +230,11 @@ def test_budget_config_has_defaults_and_rejects_bad_values(tmp_path: Path) -> No
         path.write_text(f"{without}\n[budget]\n{bad}\n")
         with pytest.raises(ValueError, match=r"\[budget\]"):
             load_settings(path, env={})
+
+
+def test_trimming_cuts_record_lists_but_never_a_cards_metric_names() -> None:
+    metrics = ["noise cancelling", "battery life", "comfort"]
+    card = {"type": "compare", "metrics": metrics, "items": [{"name": f"p{i}", "pad": "x" * 400} for i in range(8)]}
+    trimmed = json.loads(trim_for_model(json.dumps(card), TurnBudget(max_candidates=10, max_tool_tokens=300)))
+    assert trimmed["metrics"] == metrics
+    assert len(trimmed["items"]) < 8 and trimmed["more_available"] is True

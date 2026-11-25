@@ -172,7 +172,7 @@ def test_chat_input_stops_at_the_api_text_limit(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = run_app(api_url, monkeypatch)
-    assert at.chat_input[0].proto.max_chars == 4000
+    assert at.chat_input[0].proto.max_chars == 500  # [chat] max_message_chars, read from GET /health
 
 
 def test_invalid_conversation_id_starts_a_fresh_conversation(

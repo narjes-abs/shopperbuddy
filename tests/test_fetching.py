@@ -11,7 +11,7 @@ import pytest
 from test_config import TOML, write_config
 
 from shopperbuddy.config import TrendSettings, TrendSource, load_settings
-from shopperbuddy.fetching import PoliteFetcher
+from shopperbuddy.fetching import PoliteFetcher, Robots
 
 UA = "TestAgent/1.0 (+https://example.com/x)"
 SRC = TrendSource(id="s", kind="page", url="https://shop.test/deals", country="DE", trust=Decimal("0.6"),
@@ -54,6 +54,34 @@ def test_robots_disallow_and_allow() -> None:
     other = rig.fetcher.fetch(SRC, "https://shop.test/other")
     assert other.skip is None and other.body == b"ok"
     assert rig.urls().count("https://shop.test/robots.txt") == 1  # once per host per run
+
+
+MADE_UP_ROBOTS = """User-agent: *
+Allow: /
+Disallow: /search
+Disallow: /*?sortBy=*
+Allow: /search/help$
+
+User-agent: OtherBot
+User-agent: ShopperBuddy
+Disallow: /private
+"""
+
+
+def test_robots_longest_match_wins_over_an_early_allow_all() -> None:
+    everyone = Robots(MADE_UP_ROBOTS, "SomeAgent/1.0")
+    assert [everyone.can_fetch(f"https://shop.test{p}") for p in ("/rss/x", "/search?q=a", "/a?sortBy=new", "/search/help")] == [
+        True, False, False, True,
+    ]
+    own = Robots(MADE_UP_ROBOTS, "ShopperBuddy/0.1 (+https://example.com)")  # its own group replaces `*`
+    assert own.can_fetch("https://shop.test/search?q=a") and not own.can_fetch("https://shop.test/private/x")
+
+
+def test_the_owner_switch_fetches_a_path_robots_disallows() -> None:
+    rig = Rig({"https://shop.test/robots.txt": httpx.Response(200, text="User-agent: *\nDisallow: /deals\n")})
+    switched = TrendSource("s2", "page", "https://shop.test/deals", "DE", Decimal("0.6"), terms_ok=True, ignore_robots=True)
+    assert rig.fetcher.fetch(switched, "https://shop.test/deals/x").body == b"ok"
+    assert rig.fetcher.fetch(SRC, "https://shop.test/deals/x").skip == "robots_disallow"
 
 
 def test_robots_404_allows() -> None:

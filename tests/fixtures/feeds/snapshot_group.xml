@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:pepper="http://www.pepper.com/rss">
+  <channel>
+    <title>Deals Example: headphones and shoes</title>
+    <link>https://deals-example.test/</link>
+    <item>
+      <title><![CDATA[Sony WH-1000XM5 Kopfhörer schwarz]]></title>
+      <link>https://deals-example.test/deals/sony-xm5-101</link>
+      <pubDate>Sun, 22 Nov 2026 08:00:00 +0100</pubDate>
+      <guid>https://deals-example.test/deals/sony-xm5-101</guid>
+      <pepper:merchant name="Example Shop" price="259,00€"/>
+    </item>
+    <item>
+      <title><![CDATA[Sony WH-1000XM5 Ohrpolster]]></title>
+      <link>https://deals-example.test/deals/pads-102</link>
+      <pubDate>Sun, 22 Nov 2026 07:00:00 +0100</pubDate>
+      <guid>https://deals-example.test/deals/pads-102</guid>
+      <pepper:merchant name="Example Shop" price="19,99€"/>
+    </item>
+    <item>
+      <title><![CDATA[Bose QuietComfort Ultra (2. Gen) WHD]]></title>
+      <link>https://deals-example.test/deals/bose-103</link>
+      <pubDate>Sun, 22 Nov 2026 06:00:00 +0100</pubDate>
+      <guid>https://deals-example.test/deals/bose-103</guid>
+      <pepper:merchant name="Example Shop" price="239,27€"/>
+    </item>
+    <item>
+      <title><![CDATA[Made-up Lamp]]></title>
+      <link>https://deals-example.test/deals/lamp-104</link>
+      <pubDate>Sun, 22 Nov 2026 05:00:00 +0100</pubDate>
+      <guid>https://deals-example.test/deals/lamp-104</guid>
+      <pepper:merchant name="Example Shop" price="9,99€"/>
+    </item>
+    <item>
+      <title><![CDATA[Nike Pegasus 41 Herren Laufschuh]]></title>
+      <link>https://deals-example.test/deals/pegasus-105</link>
+      <pubDate>Sat, 21 Nov 2026 20:00:00 +0100</pubDate>
+      <guid>https://deals-example.test/deals/pegasus-105</guid>
+      <pepper:merchant name="Lauf&amp;amp;amp;Co" price="99,95€"/>
+    </item>
+    <item>
+      <title><![CDATA[Apple AirPods Max mit 3 Jahren Garantie]]></title>
+      <link>https://deals-example.test/deals/airpods-106</link>
+      <pubDate>Sat, 21 Nov 2026 19:00:00 +0100</pubDate>
+      <guid>https://deals-example.test/deals/airpods-106</guid>
+      <pepper:merchant name="Example Shop" price="1.249,00€"/>
+    </item>
+    <item>
+      <title><![CDATA[Asics Novablast 4 im Sale]]></title>
+      <link>https://deals-example.test/deals/asics-107</link>
+      <pubDate>Sat, 21 Nov 2026 18:00:00 +0100</pubDate>
+      <guid>https://deals-example.test/deals/asics-107</guid>
+      <pepper:merchant name="Example Shop"/>
+    </item>
+    <item>
+      <title><![CDATA[[CB] Sony WH-1000XM5 für Mitglieder]]></title>
+      <link>https://deals-example.test/deals/sony-cb-108</link>
+      <pubDate>Sat, 21 Nov 2026 17:00:00 +0100</pubDate>
+      <guid>https://deals-example.test/deals/sony-cb-108</guid>
+      <pepper:merchant name="Example Shop" price="199,00€"/>
+    </item>
+    <item>
+      <title><![CDATA[Sony WH-1000XM5 Over-Ear Bluetooth Kopfhörer mit Noise Cancelling, schwarz, 30 Stunden Akku, Zustand gut]]></title>
+      <link>https://deals-example.test/deals/sony-used-109</link>
+      <pubDate>Sat, 21 Nov 2026 16:00:00 +0100</pubDate>
+      <guid>https://deals-example.test/deals/sony-used-109</guid>
+      <pepper:merchant name="Example Shop" price="210,00€"/>
+    </item>
+  </channel>
+</rss>

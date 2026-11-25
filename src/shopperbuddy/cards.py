@@ -14,6 +14,10 @@ from shopperbuddy.pricing import BreakdownStep
 _money = pricing.format_money  # the one money formatter lives in the pricing module
 
 
+
+def _day(day: date | None) -> str | None:
+    return None if day is None else day.isoformat()
+
 @dataclass(frozen=True)
 class ProductRef:
     id: str
@@ -37,16 +41,18 @@ class ShopTotal:
     shop: str
     url: str
     total_cost: Decimal
-    arrives_on: date
+    arrives_on: date | None  # None: the source gives no delivery time
     found_on: date
+    shipping_confirmed: bool = True  # False: the total counts shipping as 0.00, the best case
 
     def to_json(self) -> dict[str, Any]:
         return {
             "shop": self.shop,
             "url": self.url,
             "total_cost": _money(self.total_cost),
-            "arrives_on": self.arrives_on.isoformat(),
+            "arrives_on": _day(self.arrives_on),
             "found_on": self.found_on.isoformat(),
+            "shipping_confirmed": self.shipping_confirmed,
         }
 
 
@@ -160,20 +166,22 @@ class OfferRow:
     price: Decimal
     shipping: Decimal
     total_cost: Decimal
-    arrives_on: date
+    arrives_on: date | None  # None: the source gives no delivery time
     found_on: date
     is_best: bool
+    shipping_confirmed: bool = True  # False: `shipping` is unknown and the total counts it as 0.00
 
     def to_json(self) -> dict[str, Any]:
         return {
             "shop": self.shop,
             "url": self.url,
             "price": _money(self.price),
-            "shipping": _money(self.shipping),
+            "shipping": _money(self.shipping) if self.shipping_confirmed else None,
             "total_cost": _money(self.total_cost),
-            "arrives_on": self.arrives_on.isoformat(),
+            "arrives_on": _day(self.arrives_on),
             "found_on": self.found_on.isoformat(),
             "is_best": self.is_best,
+            "shipping_confirmed": self.shipping_confirmed,
         }
 
 

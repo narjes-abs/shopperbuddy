@@ -2,14 +2,19 @@
 
 With `route=True` (the API) a request flows like this:
 
-    START -> router -> assistant <-> tools -> finish -> END     goal "deal" or "discover": the
-                   \\-> clarify -> finish -> END                 assistant sees that goal's tools
+    START -> router -> assistant <-> tools -> finish -> END     goal "deal", "discover" or
+                   \\-> clarify -> finish -> END                 "profile": the assistant sees
+                                                                that goal's tools
                                                                 goal "unclear": ask, no tools
+
+"deal" and "discover" are searches: a follow-up keeps them. "profile" is a message that only
+tells something about the shopper (a bank, a membership, a preference); it gets the Settings and
+memory tools for that one turn and never replaces an active search, whose tools include them.
 
 The conversation state says what the conversation is about and how its last turn went: the
 router marks the turn "running", `finish` marks it "done" with an outcome. A turn still
 "running" when the next one starts was cut off (the process stopped); the next turn resumes it.
-A message the router finds unclear keeps the conversation's active goal.
+A message the router finds unclear keeps the conversation's active search goal.
 
 The router is one node. The Demo model's "classification" is its keyword rules; any other model classifies
 the request with a `Route` tool call, and a missing or invalid answer counts as "unclear".
@@ -43,6 +48,7 @@ from pydantic import BaseModel, ValidationError
 from shopperbuddy.budget import WRAP_UP_TEXT, TurnSpend, budget_hit_note, trim_for_model
 from shopperbuddy.chat_models import NOTE_TYPES, DemoChatModel, Goal, demo_route, tool_card
 from shopperbuddy.guard import neutralize
+from shopperbuddy.memory import ProfileQuestion
 from shopperbuddy.tools import GOAL_TOOLS
 
 logger = logging.getLogger(__name__)
@@ -65,8 +71,10 @@ def about_context(config: RunnableConfig) -> list[SystemMessage]:
 
 ROUTE_INSTRUCTION = (
     "Pick the goal of the shopper's last message by calling the Route tool: 'deal' to find "
-    "where to buy one named product, 'discover' to suggest products for a need, 'unclear' "
-    "when it is neither."
+    "where to buy one named product, 'discover' to suggest products for a need, 'profile' when "
+    "the shopper only tells something about themselves (a bank, a card, a membership, a "
+    "discount they hold, a preference or budget to keep) or asks what is remembered, 'unclear' "
+    "when it is none of these."
 )
 CLARIFY_PROMPT = (
     "You are ShopperBuddy, a friendly shopping assistant. The shopper's request is not clear "
@@ -76,6 +84,11 @@ CLARIFY_PROMPT = (
 ACTIVE_NOTE = (
     "This conversation is a '{goal}' search{about}. A follow-up that names no new product or need "
     "(a nudge, a yes, 'any cheaper?') continues it."
+)
+PROFILE_NOTE = (
+    "The shopper's message only tells something about themselves. Save it with the tools, then "
+    "ask in one short question what they want to buy. Products are looked up as soon as they "
+    "name one or a need; never say you cannot search."
 )
 RESUME_NOTE = (
     "The shopper's previous message got no answer: that turn was cut off. Answer it now, with "
@@ -159,6 +172,12 @@ class Route(BaseModel):
     goal: Goal
 
 
+SEARCH_GOALS = ("deal", "discover")  # goals a follow-up keeps; see the module docstring
+
+# The one-time profile question in one conversation: not asked yet, asked on the last turn
+# (this turn may hold the answer), or done.
+ProfileAsked = Literal["not_yet", "just_asked", "done"]
+
 TurnOutcome = Literal["found", "none", "question", "clarify", "failed", "interrupted"]
 FOUND_TYPES = frozenset({"deal", "compare", "offer"})
 
@@ -166,11 +185,12 @@ FOUND_TYPES = frozenset({"deal", "compare", "offer"})
 class AgentState(MessagesState):
     """The thread plus what the conversation is about and how its last turn went."""
 
-    goal: str  # the active goal: "deal", "discover" or "unclear"
+    goal: str  # this turn's goal: "deal", "discover", "profile" or "unclear"
     subject: str  # the product or need of the last found card, "" before one
     turn: Literal["running", "done"]
     outcome: TurnOutcome  # of the last finished turn
     resume: bool  # this turn answers a message a cut-off turn left unanswered
+    profile_asked: ProfileAsked  # where this conversation is with the profile question
 
 
 def turn_messages(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
@@ -192,20 +212,35 @@ def finished_turn(state: AgentState) -> dict[str, Any]:
         outcome = "found"
     elif any(c.get("type") == "question" for c in cards):
         outcome = "question"  # the turn ends on a quick question card
-    elif state.get("goal") not in GOAL_TOOLS:
-        outcome = "clarify"
+    elif state.get("goal") not in SEARCH_GOALS:
+        outcome = "clarify"  # no search ran: an unclear request, or a profile statement
     elif state.get("outcome") == "found" and not any(c.get("type") == "none" for c in cards):
         outcome = "found"  # a follow-up that searched nothing new keeps the result it is about
     else:
         outcome = "none"
-    return {"turn": "done", "outcome": outcome, "subject": subject, "resume": False}
+    asked: ProfileAsked = state.get("profile_asked", "not_yet")
+    if asked == "just_asked":
+        asked = "done"
+    elif asked == "not_yet" and found:
+        asked = "just_asked"  # the found turn had the question (see `profile_question`)
+    return {"turn": "done", "outcome": outcome, "subject": subject, "resume": False, "profile_asked": asked}
+
+
+def profile_question(state: AgentState) -> ProfileQuestion | None:
+    """When the one-time profile question may go out: with this turn's result, once per
+    conversation ("ask"); the next turn only learns how to save an answer ("answer")."""
+    asked = state.get("profile_asked", "not_yet")
+    if asked != "not_yet":
+        return "answer" if asked == "just_asked" else None
+    cards = (tool_card(m) for m in turn_messages(state["messages"]) if isinstance(m, ToolMessage))
+    return "ask" if any(c.get("type") in FOUND_TYPES for c in cards) else None
 
 
 def conversation_notes(state: AgentState) -> list[SystemMessage]:
     """What the router is told about the conversation so far (our own text; the subject is
     a catalog name or the shopper's need, neutralized)."""
     goal = state.get("goal")
-    if goal not in GOAL_TOOLS:
+    if goal not in SEARCH_GOALS:
         return []
     subject = state.get("subject", "")
     about = f" about {neutralize(subject)}" if subject else ""
@@ -250,11 +285,12 @@ def build_graph(
     system_prompt: str,
     tools: Sequence[BaseTool],
     route: bool = False,
-    memory_note: Callable[[], str] | None = None,
+    memory_note: Callable[[ProfileQuestion], str] | None = None,
     memory_facts: Callable[[], str] | None = None,
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
     """Compile the graph described in the module docstring. The system prompt is prepended
-    at call time, followed by `memory_note()` (our own trusted text) when that is not empty. `memory_facts()`
+    at call time, followed by `memory_note(stage)` (our own trusted text, see `profile_question`)
+    when that is not empty. `memory_facts()`
     (remembered facts, untrusted) is sent as a separate message after it, never in the prompt.
 
     A run may pass `configurable.model`; every node then uses it instead of `model`,
@@ -274,19 +310,21 @@ def build_graph(
         else:
             goal = await classify(chosen, messages, [*context, *conversation_notes(state)])
         active = state.get("goal")
-        if goal == "unclear" and active in GOAL_TOOLS:
-            goal = active  # a follow-up keeps the conversation's goal
+        if goal in ("unclear", "profile") and active in SEARCH_GOALS:
+            goal = active  # a follow-up keeps the search; its tools cover a profile statement
         return {"goal": goal, "turn": "running", "resume": state.get("turn") == "running"}
 
     async def assistant(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         # Fail closed: in route mode an unknown goal gets no tools (the edge below never sends one).
         allowed = GOAL_TOOLS.get(state.get("goal", ""), ()) if route else None
         usable = [t for t in tools if allowed is None or t.name in allowed]
-        note = memory_note() if memory_note else ""
+        stage = profile_question(state)
+        note = memory_note(stage) if memory_note and stage else ""
         prompt = f"{system_prompt}\n\n{note}" if note else system_prompt
         facts = memory_facts() if memory_facts else ""
         data = [HumanMessage(facts)] if facts else []
         resume = [SystemMessage(RESUME_NOTE)] if state.get("resume") else []
+        resume += [SystemMessage(PROFILE_NOTE)] if state.get("goal") == "profile" else []
         reply = await turn_model(config).bind_tools(usable).ainvoke(
             [
                 SystemMessage(prompt),
@@ -356,7 +394,7 @@ def build_graph(
         builder.add_conditional_edges(
             "router",
             lambda state: state["goal"] if state["goal"] in GOAL_TOOLS else "clarify",
-            {"deal": "assistant", "discover": "assistant", "clarify": "clarify"},
+            {"deal": "assistant", "discover": "assistant", "profile": "assistant", "clarify": "clarify"},
         )
         builder.add_edge("clarify", "finish")
     else:

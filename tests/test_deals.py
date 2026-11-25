@@ -31,7 +31,7 @@ def test_deal_search_best_price_without_benefits(catalog: Catalog) -> None:
     assert card.runner_up is not None
     assert (card.runner_up.shop, card.runner_up.total_cost) == ("TechMarkt", Decimal("289.99"))
     assert card.shops_checked == 4
-    assert card.chips == ("Cheapest of 4 shops", "BLACKWEEK −15.00")
+    assert card.chips == ("Cheapest of 4 shops checked", "BLACKWEEK −15.00")
     assert card.best.arrives_on == date(2026, 11, 24)
     assert card.currency == "EUR"
     assert card.product.id == "sony-wh1000xm5"
@@ -278,3 +278,10 @@ def test_sample_flag_follows_the_catalog(catalog: Catalog) -> None:
         assert compare is not None and compare.to_json()["sample"] is expected
         detail = product_detail(cat, "sony-wh1000xm5", ANSWERED, TODAY)
         assert detail is not None and detail.to_json()["deal"]["sample"] is expected
+
+
+def test_the_card_says_how_many_shops_were_checked_not_how_many_it_lists(catalog: Catalog) -> None:
+    card = deal_search(catalog, "Best price for Sony WH-1000XM5", ANSWERED, TODAY)
+    assert isinstance(card, DealCard)
+    assert 1 + len(card.others) < card.shops_checked  # the staged search keeps only the cheapest shops
+    assert card.chips[0] == f"Cheapest of {card.shops_checked} shops checked"

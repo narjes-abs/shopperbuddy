@@ -129,7 +129,7 @@ def test_badge_uses_the_offer_currency_symbol() -> None:
 
 def test_not_found_and_errors_are_oops_and_done_keeps_oops() -> None:
     feed = TurnFeed()
-    not_found = ev("result", type="none", message="Not in the sample catalog.")
+    not_found = ev("result", type="none", message="Not in the catalog, and no price source lists it.")
     assert feed.states_for(not_found) == [MascotState.OOPS]
     feed.states_for(ev("token", text="Sorry, not in the catalog."))
     assert feed.states_for(ev("done")) == [MascotState.OOPS]

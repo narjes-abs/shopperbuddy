@@ -177,6 +177,14 @@ The cards one refresh produced, with their build time.
 **Trend source**:
 Where trend candidates come from: the sample catalog, or a feed or page named in the config file.
 
+**Offer snapshot**:
+A static file of offers read from deal and price comparison sites and matched to catalog products, each with its source and price date, plus cashback rates per shop; when configured, Deal search uses its offers instead of the sample's.
+_Avoid_: Price dump, cache
+
+**Cashback rate**:
+What a cashback or points portal (TopCashback, PAYBACK) pays at one shop, as the portal states it ("4% Cashback", "1 °P pro 2 €"), with its unit; looked up per shop with `Catalog.cashback_for`. It never enters Total cost on its own.
+_Avoid_: Discount, coupon
+
 **Outside offer**:
 An offer read from a trend source for a product that is not in the catalog.
 

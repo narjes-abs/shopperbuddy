@@ -17,7 +17,6 @@ KINDS = ("token", "result", "status", "done", "error", "partial_result", "budget
          "setting_changed", "setting_suggested")
 # Mirror the API's input rules (src/shopperbuddy/api.py) so the client never sends what it would reject.
 CONVERSATION_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
-MAX_TEXT = 4000
 API_DOWN = (
     "ShopperBuddy cannot reach its API right now. "
     "Start it with scripts/dev.sh, then reload this page."
@@ -41,6 +40,18 @@ class StreamEvent:
 
 def api_url_from_env() -> str:
     return os.environ.get("SHOPPERBUDDY_API_URL", DEFAULT_API_URL)
+
+
+def __getattr__(name: str) -> Any:
+    """`MAX_TEXT`: the API's `[chat] max_message_chars`, read from GET /health on each import, so
+    the backend config is the one source. None (no cap here; the API still answers 422) while
+    the API is down."""
+    if name != "MAX_TEXT":
+        raise AttributeError(name)
+    try:
+        return int(httpx.get(f"{api_url_from_env()}/health", timeout=5).json()["max_message_chars"])
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        return None
 
 
 def parse_sse(lines: Iterable[str]) -> Iterator[StreamEvent]:

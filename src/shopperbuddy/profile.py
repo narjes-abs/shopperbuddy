@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,7 +54,34 @@ class ProfileStore:
 
     def load(self) -> Profile:
         with closing(self._connect()) as conn:
-            stored = {k: json.loads(v) for k, v in conn.execute("SELECT key, value FROM profile")}
+            return self._read(conn)
+
+    def save(self, profile: Profile) -> None:
+        with closing(self._connect()) as conn, conn:
+            self._write(conn, profile)
+
+    def update(self, change: Callable[[Profile], Profile]) -> tuple[Profile, Profile]:
+        """Read, change and write the profile in one write transaction; returns (before, after).
+
+        Two writers at once (say two tool calls of one step) each see the other's edit: a plain
+        load then save would let the later save drop the earlier one. An error in `change`
+        writes nothing.
+        """
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")  # takes the write lock before the read
+            try:
+                before = self._read(conn)
+                after = change(before)
+                self._write(conn, after)
+            except BaseException:
+                conn.rollback()
+                raise
+            conn.commit()
+        return before, after
+
+    @staticmethod
+    def _read(conn: sqlite3.Connection) -> Profile:
+        stored = {k: json.loads(v) for k, v in conn.execute("SELECT key, value FROM profile")}
         defaults = Profile()
         return Profile(
             assumption_level=stored.get("assumption_level", defaults.assumption_level),
@@ -69,7 +97,8 @@ class ProfileStore:
             contracts=tuple(stored.get("contracts", defaults.contracts)),
         )
 
-    def save(self, profile: Profile) -> None:
+    @staticmethod
+    def _write(conn: sqlite3.Connection, profile: Profile) -> None:
         rows = {
             "assumption_level": profile.assumption_level,
             "held_benefit_ids": list(profile.held_benefit_ids),
@@ -83,9 +112,8 @@ class ProfileStore:
             "memberships": list(profile.memberships),
             "contracts": list(profile.contracts),
         }
-        with closing(self._connect()) as conn, conn:
-            conn.executemany(
-                "INSERT INTO profile (key, value) VALUES (?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                [(k, json.dumps(v)) for k, v in rows.items()],
-            )
+        conn.executemany(
+            "INSERT INTO profile (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [(k, json.dumps(v)) for k, v in rows.items()],
+        )

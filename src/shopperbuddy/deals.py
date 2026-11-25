@@ -69,6 +69,10 @@ def _rank(
     )
 
 
+def _arrives_on(offer: CatalogOffer, today: date) -> date | None:
+    return None if offer.delivery_days is None else today + timedelta(days=offer.delivery_days)
+
+
 def _build_deal(
     catalog: Catalog,
     product: Product,
@@ -82,16 +86,17 @@ def _build_deal(
     """The deal card; pass `options` (from `_rank`) to reuse one ranking. `shops_priced` counts
     every shop the price stage found, when only the cheapest went on (see `deal_stages`)."""
     options = options or _rank(catalog, offers, profile)
-    days = {(o.offer.shop, o.offer.product_id): o.delivery_days for o in offers}
+    by_offer = {o.offer: o for o in offers}
 
     def total(option: pricing.PricedOption) -> ShopTotal:
-        shop = option.offer.shop
+        offer = by_offer[option.offer]
         return ShopTotal(
-            shop=shop,
-            url=catalog.shop(shop).url,
+            shop=option.offer.shop,
+            url=catalog.offer_url(offer),
             total_cost=option.total_cost,
-            arrives_on=today + timedelta(days=days[(shop, option.offer.product_id)]),
+            arrives_on=_arrives_on(offer, today),
             found_on=option.offer.found_on,
+            shipping_confirmed=offer.shipping_known,
         )
 
     best, *rest = options
@@ -107,14 +112,14 @@ def _build_deal(
         best=total(best),
         breakdown=best.breakdown,
         unconfirmed_stacking=best.unconfirmed_stacking,
-        chips=(f"Cheapest of {shops_priced or len(options)} shops", *benefit_chips(best.breakdown)),
+        chips=(f"Cheapest of {shops_priced or len(options)} shops checked", *benefit_chips(best.breakdown)),
         shops_checked=shops_priced or len(options),
         runner_up=others[0] if close else None,
         others=others,
         currency=catalog.currency,
         saving=saving,
         big_saving=big,
-        sample=catalog.sample,
+        sample=catalog.sample and all(o.source == "sample" for o in offers),  # looked-up offers are real
     )
 
 
@@ -172,6 +177,17 @@ def total_cost_for(
     return _build_deal(
         catalog, product, staged.offers, profile, today, thresholds, staged.options, staged.shops_priced
     )
+
+
+_THOUSANDS = re.compile(r"(?<=\d)[,.](?=\d{3}(?!\d))")
+_AMOUNT = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def parse_amount(text: str) -> Decimal | None:
+    """The first amount in a budget as the model wrote it ("300", "€300", "under €300",
+    "1,000 EUR"), or None when it holds none. Parsing, not price math."""
+    match = _AMOUNT.search(_THOUSANDS.sub("", text))
+    return Decimal(match.group(0).replace(",", ".")) if match else None
 
 
 def parse_budget(text: str) -> Decimal | None:
@@ -298,30 +314,41 @@ def discover(
     thresholds: pricing.SavingThresholds = pricing.SavingThresholds(),
     metrics_wanted: Sequence[str] | None = None,
     default_metrics: Mapping[str, Sequence[str]] = MappingProxyType({}),
+    looked_up: Sequence[Product] | None = None,
 ) -> CompareCard | None:
     """Compare the products of the category named in `need`, scored on the needed metrics.
+
+    When `need` names no catalog category, `looked_up` (products an open-catalog lookup found)
+    are compared instead, by Total cost only: they have no metrics, so no score is made up.
 
     `metrics_wanted` (labels or ids) replaces the metrics chosen from the need: how a shopper
     adds or drops a metric mid-conversation. `default_metrics` (from the config) says what to judge
     a category by when the need names none; without it every metric of the category counts. Unknown or no names raise `UnknownMetric`.
     """
     category = catalog.find_category(need)
-    if category is None:
+    if category is None and looked_up is None:
         return None
-    metrics = _choose_metrics(catalog, category, need, default_metrics)
-    if metrics_wanted is not None:
-        metrics = _pick_metrics(catalog, category, metrics_wanted)
+    if category is None:  # general lookup: products found by a lookup, compared by Total cost only
+        metrics: list[_Metric] = []
+        candidates = list(looked_up or ())
+    else:
+        metrics = _choose_metrics(catalog, category, need, default_metrics)
+        if metrics_wanted is not None:
+            metrics = _pick_metrics(catalog, category, metrics_wanted)
+        candidates = [p for p in catalog.products if p.category == category]
     deals = {
         p.id: _build_deal(catalog, p, catalog.offers_for(p.id), profile, today, thresholds)
-        for p in catalog.products
-        if p.category == category and catalog.offers_for(p.id)
+        for p in candidates
+        if catalog.offers_for(p.id)
     }
-    products = [p for p in catalog.products if p.id in deals]
+    products = [p for p in candidates if p.id in deals]
 
     def over(p: Product) -> bool:
         return budget is not None and deals[p.id].best.total_cost > budget
 
     def score(p: Product) -> Fraction:
+        if not metrics:
+            return Fraction(0)  # no metrics: the lowest Total cost is the best fit
         return sum((Fraction(p.metrics[m.id], m.max) for m in metrics), Fraction(0)) / len(metrics)
 
     fits = [p for p in products if not over(p)]
@@ -334,7 +361,9 @@ def discover(
             shop=deals[p.id].best.shop,
             best_fit=p is best_fit,
             over_budget=over(p),
-            reason=_reason(p, products, metrics, over(p)),
+            reason=_reason(p, products, metrics, over(p)) if metrics else (
+                "Lowest total cost in this list" if p is best_fit else "Over your budget" if over(p) else "Compared by total cost"
+            ),
             deal=deals[p.id],
         )
         for p in products
@@ -346,7 +375,7 @@ def discover(
         metrics=tuple(m.label for m in metrics),
         items=tuple(items),
         currency=catalog.currency,
-        sample=catalog.sample,
+        sample=catalog.sample and category is not None,
     )
 
 
@@ -368,17 +397,18 @@ def product_detail(
     if not offers:
         return None
     options = _rank(catalog, offers, profile)
-    days = {o.offer.shop: o.delivery_days for o in offers}
+    by_offer = {o.offer: o for o in offers}
     rows = tuple(
         OfferRow(
             shop=o.offer.shop,
-            url=catalog.shop(o.offer.shop).url,
+            url=catalog.offer_url(by_offer[o.offer]),
             price=o.offer.price,
             shipping=o.offer.shipping,
             total_cost=o.total_cost,
-            arrives_on=today + timedelta(days=days[o.offer.shop]),
+            arrives_on=_arrives_on(by_offer[o.offer], today),
             found_on=o.offer.found_on,
             is_best=i == 0,
+            shipping_confirmed=by_offer[o.offer].shipping_known,
         )
         for i, o in enumerate(options)
     )

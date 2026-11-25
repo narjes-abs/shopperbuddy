@@ -38,13 +38,19 @@ class TrendSource:
     stay false until set."""
 
     id: str
-    kind: str  # "feed" or "page"
+    kind: str  # "feed" or "page"; a snapshot source also one of SNAPSHOT_KINDS (the page format it is parsed as)
     url: str
     country: str
     trust: Decimal
     terms_ok: bool = False
     images_ok: bool = False
     link_hosts: tuple[str, ...] = ()
+    # The owner's switch to fetch paths this site's robots.txt disallows (default false).
+    ignore_robots: bool = False
+    # What the source gives: "price" (offers for products) or "cashback" (a rate per shop).
+    role: str = "price"
+    # For a url with `{page}`: the pages to read, one request each.
+    pages: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -100,11 +106,22 @@ class Settings:
     developer_panel: bool = False
     deal_fresh_hours: int = 24
     price_stale_days: int = 3
+    max_message_chars: int = 500  # `[chat] max_message_chars`: the longest message the API takes
     # Metric ids Discovery judges a category by when the need names none (see `[discovery]`).
     default_metrics: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     tools_enabled: Mapping[str, bool] = field(default_factory=dict)
     trends: TrendSettings = field(default_factory=TrendSettings)
     budget: TurnBudget = field(default_factory=TurnBudget)
+    # `[paths] snapshot`: the offer snapshot the catalog reads instead of the sample's offers.
+    snapshot_path: Path | None = None
+    # `[[snapshot.sources]]`: the feeds and search pages the snapshot tool reads (fetched with the
+    # trend fetch rules) and `[snapshot]`: the fetch budget of one snapshot run.
+    snapshot_sources: tuple[TrendSource, ...] = ()
+    snapshot_budget: SnapshotBudget = field(default_factory=lambda: SnapshotBudget())
+    # `[open_catalog]`: look a product the catalog lacks up in the `check24_compare` snapshot source.
+    # Off by default, so tests never reach the network.
+    open_catalog: bool = False
+    lookup_fresh_hours: int = 24
 
     @property
     def start_choice(self) -> ModelChoice | None:
@@ -163,15 +180,51 @@ def _pricing_number(
     return number
 
 
+@dataclass(frozen=True)
+class SnapshotBudget:
+    """The fetch budget of one snapshot run (`[snapshot]`). A run stops cleanly at the first one hit."""
+
+    min_interval_s: float = 3.0  # between two requests to one host; one request at a time
+    max_requests_per_source: int = 20
+    max_products: int = 10
+    max_pages_per_product: int = 2  # search queries per product and search source
+    max_body_bytes: int = 1048576
+    run_timeout_s: float = 180.0
+
+
+def _snapshot_budget(table: Mapping[str, Any]) -> SnapshotBudget:
+    defaults = SnapshotBudget()
+    values: dict[str, Any] = {}
+    for key, default in vars(defaults).items():
+        value = table.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+            raise ValueError(f"[snapshot] {key} (snapshot.{key}) must be a number above 0")
+        if isinstance(default, int) and not isinstance(value, int):
+            raise ValueError(f"[snapshot] {key} (snapshot.{key}) must be a whole number")
+        values[key] = type(default)(value)
+    if values["min_interval_s"] < 3:
+        raise ValueError("[snapshot] min_interval_s (snapshot.min_interval_s) must be at least 3")
+    return SnapshotBudget(**values)
+
+
+# Snapshot source kinds and the role each serves. `{query}` kinds are fetched once per product query.
+SNAPSHOT_KINDS = {
+    "feed": "price", "pepper_search": "price", "check24_compare": "price",
+    "topcashback_rates": "cashback", "payback_rates": "cashback",
+}
+QUERY_KINDS = ("pepper_search", "check24_compare")
+
 _SOURCE_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")  # live:{id}:{10 hex} must fit the 96-character card id
 
 
-def _sources(raw: Any) -> tuple[TrendSource, ...]:
+def _sources(
+    raw: Any, table: str = "trends.sources", kinds: tuple[str, ...] = ("feed", "page")
+) -> tuple[TrendSource, ...]:
     if not isinstance(raw, list):
-        raise ValueError("[[trends.sources]] (trends.sources) must be a list of tables")
+        raise ValueError(f"[[{table}]] ({table}) must be a list of tables")
     found: list[TrendSource] = []
     for entry in raw:
-        name = f"[[trends.sources]] (trends.sources) {entry.get('id', '?') if isinstance(entry, dict) else '?'}"
+        name = f"[[{table}]] ({table}) {entry.get('id', '?') if isinstance(entry, dict) else '?'}"
         if not isinstance(entry, dict):
             raise ValueError(f"{name} must be a table")
         for key in ("id", "url", "country", "trust"):
@@ -179,9 +232,19 @@ def _sources(raw: Any) -> tuple[TrendSource, ...]:
                 raise ValueError(f"{name} is missing {key}")
         if not isinstance(entry["id"], str) or not _SOURCE_ID.fullmatch(entry["id"]):
             raise ValueError(f"{name}: id must be 1 to 80 letters, digits, - or _")  # it is part of a card id
-        if entry.get("kind") not in ("feed", "page"):
-            raise ValueError(f'{name}: kind must be "feed" or "page"')
-        for flag in ("terms_ok", "images_ok"):
+        if entry.get("kind") not in kinds:
+            raise ValueError(f"{name}: kind must be one of {', '.join(repr(k) for k in kinds)}")
+        if entry.get("kind") in QUERY_KINDS and "{query}" not in str(entry["url"]):
+            raise ValueError(f"{name}: a search url must contain {{query}}")
+        pages = entry.get("pages", [])
+        if not isinstance(pages, list) or not all(isinstance(p, str) for p in pages):
+            raise ValueError(f"{name}: pages must be a list of text")
+        if ("{page}" in str(entry["url"])) != bool(pages):
+            raise ValueError(f"{name}: a url with {{page}} needs pages, and pages need {{page}} in the url")
+        role = entry.get("role", SNAPSHOT_KINDS.get(entry["kind"], "price"))
+        if role != SNAPSHOT_KINDS.get(entry["kind"], "price"):
+            raise ValueError(f"{name}: role must be {SNAPSHOT_KINDS.get(entry['kind'], 'price')!r} for kind {entry['kind']!r}")
+        for flag in ("terms_ok", "images_ok", "ignore_robots"):
             if not isinstance(entry.get(flag, False), bool):
                 raise ValueError(f"{name}: {flag} must be true or false")
         hosts = entry.get("link_hosts", [])
@@ -196,6 +259,7 @@ def _sources(raw: Any) -> tuple[TrendSource, ...]:
         found.append(TrendSource(
             str(entry["id"]), entry["kind"], str(entry["url"]), str(entry["country"]), trust,
             entry.get("terms_ok", False), entry.get("images_ok", False), tuple(hosts),
+            entry.get("ignore_robots", False), role, tuple(pages),
         ))
     return tuple(found)
 
@@ -261,10 +325,24 @@ def _trends(table: Mapping[str, Any]) -> TrendSettings:
     )
 
 
+def _open_catalog_hours(table: Mapping[str, Any]) -> int:
+    value = table.get("fresh_hours", 24)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("[open_catalog] fresh_hours (open_catalog.fresh_hours) must be a whole number, 0 or more")
+    return value
+
+
 def _cache_count(cache: Mapping[str, Any], key: str, default: int) -> int:
     value = cache.get(key, default)
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"[cache] {key} (cache.{key}) must be a whole number, 0 or more")
+    return value
+
+
+def _max_message_chars(chat: Mapping[str, Any]) -> int:
+    value = chat.get("max_message_chars", 500)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("[chat] max_message_chars (chat.max_message_chars) must be a whole number, 1 or more")
     return value
 
 
@@ -329,6 +407,10 @@ def load_settings(path: Path | None = None, env: Mapping[str, str] | None = None
     app = Path(str(table["paths"].get("app", "data/app.sqlite")))
     if not app.is_absolute():
         app = base / app
+    snapshot = table["paths"].get("snapshot")
+    snapshot_path = None if snapshot is None else Path(str(snapshot))
+    if snapshot_path is not None and not snapshot_path.is_absolute():
+        snapshot_path = base / snapshot_path
     pricing = table.get("pricing", {})
     choices = _choices(table["model"].get("choices"))
     return Settings(
@@ -348,8 +430,16 @@ def load_settings(path: Path | None = None, env: Mapping[str, str] | None = None
         developer_panel=bool(table.get("developer", {}).get("panel", False)),
         deal_fresh_hours=_cache_count(table.get("cache", {}), "deal_fresh_hours", 24),
         price_stale_days=_cache_count(table.get("cache", {}), "price_stale_days", 3),
+        max_message_chars=_max_message_chars(table.get("chat", {})),
         tools_enabled=_tool_flags(table.get("tools", {})),
         trends=_trends(table.get("trends", {})),
         budget=_budget(table.get("budget", {})),
         default_metrics=_default_metrics(table.get("discovery", {}).get("default_metrics", {})),
+        snapshot_path=snapshot_path,
+        snapshot_sources=_sources(
+            table.get("snapshot", {}).get("sources", []), "snapshot.sources", tuple(SNAPSHOT_KINDS)
+        ),
+        open_catalog=bool(table.get("open_catalog", {}).get("enabled", False)),
+        lookup_fresh_hours=_open_catalog_hours(table.get("open_catalog", {})),
+        snapshot_budget=_snapshot_budget({k: v for k, v in table.get("snapshot", {}).items() if k != "sources"}),
     )

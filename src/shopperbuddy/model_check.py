@@ -107,7 +107,7 @@ def main(
         model = (
             ClaudeCliChatModel(model=cli.id)
             if cli is not None
-            else make_chat_model(settings, load_catalog(), max_retries=0)[0]
+            else make_chat_model(settings, load_catalog(settings.snapshot_path), max_retries=0)[0]
         )
     result = asyncio.run(check_model(model, settings.model_check_timeout_s))
     print(f"model: {settings.model_name if cli is None else cli.id}")

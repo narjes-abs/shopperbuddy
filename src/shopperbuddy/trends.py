@@ -296,7 +296,11 @@ def catalog_candidates(
 
     The benefits question is skipped (as the product page does). The amount is the best total,
     the reference the next shop's total; a product sold by one shop has no reference.
+    Only the sample gives catalog candidates: a snapshot's offers come from feeds that are trend
+    sources of their own, and these cards say they are sample cards.
     """
+    if not catalog.sample:
+        return []
     public = {b.id: b.name for b in catalog.deals}
     held = {b.id: b.name for b in catalog.shop_benefits if b.id in profile.held_benefit_ids}
     candidates: list[Candidate] = []

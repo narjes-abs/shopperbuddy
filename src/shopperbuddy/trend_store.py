@@ -303,7 +303,7 @@ def main(
 
     settings = settings or load_settings()
     service = TrendService(
-        settings, load_catalog(), ProfileStore(settings.app_path),
+        settings, load_catalog(settings.snapshot_path), ProfileStore(settings.app_path),
         SavingThresholds(settings.big_saving_share, settings.big_saving_amount, settings.runner_up_margin),
         sources,
     )

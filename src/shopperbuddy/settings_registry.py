@@ -273,10 +273,8 @@ class SettingsEditor:
 
     def apply(self, key: str, op: str, value: Any, reason: str, source: Source) -> dict[str, Any]:
         """Write one change and log it; returns the `setting_changed` card. Raises `SettingError`."""
-        profile = self.profiles.load()
-        updated = edit(profile, key, op, value, self.catalog)
+        profile, updated = self.profiles.update(lambda current: edit(current, key, op, value, self.catalog))
         fields = [key, *SETTINGS[key].marks]
-        self.profiles.save(updated)
         now = self.now_fn()
         self.store.touch([key], source, now)
         change_id = self.store.log_change(
@@ -312,7 +310,7 @@ class SettingsEditor:
             return "missing"
         if found["undone"]:
             return "already"
-        self.profiles.save(restore(self.profiles.load(), found["before"]))
+        self.profiles.update(lambda current: restore(current, found["before"]))
         self.store.touch([found["key"]], "user", self.now_fn())
         self.store.mark_undone(change_id)
         return "done"

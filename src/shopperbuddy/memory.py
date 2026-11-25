@@ -15,6 +15,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from shopperbuddy.catalog import Catalog
 from shopperbuddy.conversations import stamp
@@ -29,6 +30,12 @@ ASK_PROFILE_FACTS = (
     "short message: brands to avoid, and metrics that never matter to them. Save each answer "
     "with remember (scope profile), also an answer like 'none'. Never ask again."
 )
+ANSWER_PROFILE_FACTS = (
+    "You already asked this shopper about brands to avoid and metrics that never matter; do not "
+    "ask again. If their message answers it, save each answer with remember (scope profile), "
+    "also an answer like 'none'."
+)
+ProfileQuestion = Literal["ask", "answer"]  # the turn that may ask it, or a later one
 
 
 @dataclass(frozen=True)
@@ -166,9 +173,12 @@ def facts_message(memories: list[Memory]) -> str:
     )
 
 
-def ask_note(profile_store: ProfileStore) -> str:
-    """Our own one-time ask (trusted text), until a profile fact was saved."""
-    return "" if profile_store.load().profile_facts_asked else ASK_PROFILE_FACTS
+def ask_note(profile_store: ProfileStore, stage: ProfileQuestion) -> str:
+    """Our own one-time ask (trusted text) or, after it, how to save the answer; nothing once
+    a profile fact was saved."""
+    if profile_store.load().profile_facts_asked:
+        return ""
+    return ASK_PROFILE_FACTS if stage == "ask" else ANSWER_PROFILE_FACTS
 
 
 # Per assumption level (1 ask more .. 5 assume more): a fact below this confidence is asked

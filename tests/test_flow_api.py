@@ -74,12 +74,14 @@ def test_flight_headphones_give_a_compare_card(tmp_path: Path) -> None:
     assert airpods["over_budget"] is True
 
 
-def test_unknown_product_has_no_result_and_mentions_the_sample_catalog(tmp_path: Path) -> None:
+def test_unknown_product_ends_as_none_and_says_it_is_not_in_the_sample_catalog(tmp_path: Path) -> None:
     with demo_client(tmp_path) as client:
         events = post(client, "Best price for a Zorblax 9000")
-    assert results(events) == []
+    assert [r["type"] for r in results(events)] == ["none"]
     text = "".join(data["text"] for name, data in events if name == "token")
-    assert "sample catalog" in text
+    assert "not in the sample catalog" in text
+    (done,) = [data for name, data in events if name == "done"]
+    assert done["outcome"] == "none"
 
 
 def test_history_keeps_cards_after_a_restart(tmp_path: Path) -> None:

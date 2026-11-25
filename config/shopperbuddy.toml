@@ -50,8 +50,17 @@ when the shopper adds or drops a metric, call it again with the new full list. \
 Totals come only from compute_total_cost; never add prices yourself. \
 When the shopper states a fact that belongs in Settings (their bank, a discount they hold, a contract, \
 their name), call update_setting with mode apply and their exact words as quote; for a hint or a guess \
-use mode suggest, and never apply on your own.\
+use mode suggest, and never apply on your own. \
+When the shopper states a lasting preference (a brand to avoid, a type such as over-ear, a budget, \
+a metric that matters or never matters), save it with remember in the same step.\
 """
+
+# Open catalog: a product or need the catalog lacks is looked up in the `check24_compare` source
+# of [[snapshot.sources]] (search page, then product page), and kept in the app database. A lookup
+# is repeated after `fresh_hours`. Off: only catalog products are found.
+[open_catalog]
+enabled = true
+fresh_hours = 24
 
 # What one chat turn may spend. When a limit is hit the turn ends with the best result so far and
 # says more is available; it is never an error. Every key is optional; these are the defaults.
@@ -63,9 +72,19 @@ max_tool_tokens = 1500  # about this many tokens per tool result the model reads
 turn_timeout_s = 90     # a slow model turn stops here (a Claude CLI deal turn takes about 17 s)
 top_shops = 3           # a Deal search checks benefits only for this many cheapest shops
 
+[chat]
+# The longest message the API takes (characters); one more is rejected with 422. The client reads
+# it from GET /health, so this is the one place to change it.
+max_message_chars = 500
+
 [paths]
 threads = "../data/threads.sqlite"
 app = "../data/app.sqlite"
+# Optional. The offer snapshot (`uv run python scripts/snapshot_deals.py` writes data/deals_de.json).
+# When set, Deal search uses its offers instead of the sample's; the API reads it at start. Off by
+# default: the Streamlit client does not yet show "shipping not confirmed" or a missing delivery
+# date, and products without a snapshot offer get no deal.
+# snapshot = "../data/deals_de.json"
 
 # Optional. A saving is "big" when it is at least this share of the runner-up
 # total, or at least this amount (both bounds inclusive). Defaults shown.
@@ -142,3 +161,85 @@ country = "DE"
 trust = 0.8
 terms_ok = true
 images_ok = false
+
+# The offer snapshot (scripts/snapshot_deals.py): price offers (role "price") and cashback rates per
+# shop (role "cashback"), read with the same fetch rules as trend sources (ADR 0005) and the app's own
+# user agent. `kind` names the page format each source is parsed as; `role` follows from it.
+# The owner accepted the terms and ban risk for local use on 2026-11-24 and switched terms_ok on.
+# The terms of CHECK24, TopCashback and PAYBACK were not read. robots.txt was checked: mydealz
+# disallows /search and CHECK24 disallows /suche/, so those two sources carry the owner's
+# ignore_robots switch; every other page fetched is allowed. Data stays local (data/ is not
+# committed). idealo (HTTP 403), Google Shopping (unusual-traffic check) and Shoop (Cloudflare
+# challenge) blocked the fetch and are not sources (ADR 0006).
+#
+# The fetch budget of one run. A run stops cleanly at the first budget it hits and prints its name.
+[snapshot]
+min_interval_s = 3            # seconds between two requests to one host or source, one at a time (3 or more)
+max_requests_per_source = 20  # requests to one source in one run
+max_products = 10             # catalog products searched per run
+max_pages_per_product = 2     # pages per product and source (mydealz: name and a longer alias; CHECK24: search and product page)
+max_body_bytes = 1048576      # a larger response is dropped unread
+run_timeout_s = 300           # the whole run stops after this
+
+[[snapshot.sources]]
+id = "mydealz-search"
+kind = "pepper_search"
+url = "https://www.mydealz.de/search?q={query}"
+country = "DE"
+trust = 0.8
+terms_ok = true
+ignore_robots = true  # owner's switch: robots.txt disallows /search
+
+[[snapshot.sources]]
+id = "check24"
+kind = "check24_compare"
+url = "https://www.check24.de/suche/?q={query}"
+link_hosts = ["preisvergleich.check24.de"]  # the product pages with the shop list
+country = "DE"
+trust = 0.8
+terms_ok = true
+ignore_robots = true  # owner's switch: robots.txt disallows /suche/ (the product pages are allowed)
+
+[[snapshot.sources]]
+id = "mydealz-kopfhoerer"
+kind = "feed"
+url = "https://www.mydealz.de/rss/gruppe/kopfhoerer"
+country = "DE"
+trust = 0.8
+terms_ok = true
+
+[[snapshot.sources]]
+id = "mydealz-sony"
+kind = "feed"
+url = "https://www.mydealz.de/rss/gruppe/sony"
+country = "DE"
+trust = 0.8
+terms_ok = true
+
+[[snapshot.sources]]
+id = "mydealz-elektronik"
+kind = "feed"
+url = "https://www.mydealz.de/rss/gruppe/elektronik"
+country = "DE"
+trust = 0.8
+terms_ok = true
+
+# Cashback portals: one rate per shop, not per product. TopCashback shows about 25 shops per
+# category page (the first page only). "gesundheit-und-beauty" answered 404 on 2026-11-24.
+[[snapshot.sources]]
+id = "topcashback"
+kind = "topcashback_rates"
+url = "https://www.topcashback.de/kategorie/{page}/"
+pages = ["elektronik", "fashion", "haus-und-garten", "essen-und-trinken",
+         "reise-und-urlaub", "unterhaltung-und-freizeit", "mehr-einkaufsmoglichkeiten", "alles-fuer-tiere"]
+country = "DE"
+trust = 0.8
+terms_ok = true
+
+[[snapshot.sources]]
+id = "payback"
+kind = "payback_rates"
+url = "https://www.payback.de/online-shopping/shop-a-z"
+country = "DE"
+trust = 0.8
+terms_ok = true

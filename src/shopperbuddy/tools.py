@@ -7,7 +7,6 @@ from dataclasses import replace
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from types import MappingProxyType
 from datetime import UTC, date, datetime
-from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any
 
 from langchain_core.messages import HumanMessage
@@ -16,7 +15,7 @@ from langchain_core.tools import BaseTool, tool
 from langgraph.prebuilt import InjectedState
 from langgraph.types import interrupt
 
-from shopperbuddy.catalog import Catalog
+from shopperbuddy.catalog import Catalog, Product
 from shopperbuddy.conversations import stamp
 from shopperbuddy.deal_cache import DealCache, deal_key, stale_warning
 from shopperbuddy.cards import DealCard, ProductRef
@@ -24,11 +23,13 @@ from shopperbuddy.deals import (
     UnknownMetric,
     deal_search,
     discover,
+    parse_amount,
     pending_benefits_question,
     product_ref,
     total_cost_for,
 )
 from shopperbuddy.pricing import Benefit, SavingThresholds, format_money
+from shopperbuddy.open_catalog import MAX_RESULTS, OpenCatalog
 from shopperbuddy.memory import SCOPES, MemoryStore, memory_question, rescope, resolve_subject, should_ask
 from shopperbuddy.profile import ProfileStore
 from shopperbuddy.settings_registry import (
@@ -56,6 +57,7 @@ GOAL_TOOLS: dict[str, tuple[str, ...]] = {
         "update_setting",
     ),
     "discover": ("search_products", "recall", "remember", "move_memory", "update_setting"),
+    "profile": ("recall", "remember", "move_memory", "update_setting"),
 }
 
 # Every tool the config can switch on or off (`[tools]`).
@@ -68,12 +70,15 @@ STEP_TYPES = {"unknown_metric", "product", "offers", "deals", "benefits", "cache
 
 SEARCH_HELP = (
     "Suggest products from the catalog for a need. Propose the metrics that matter for the need "
-    "and pass them as `metrics` (full list of names); leave it out to use the defaults. When the "
-    "shopper adds or drops a metric, pass the metrics of the last list plus or minus that one. "
-    "Metrics by category: {metrics}."
+    "and pass them as `metrics` (full list of names); leave it out to use the defaults. "
+    "`budget` is the most the shopper will pay, a number such as 300; leave it out when they "
+    "named none. When the shopper adds or drops a metric, pass the metrics of the last list plus "
+    "or minus that one, and the budget of the last list again. Metrics by category: {metrics}. For a need outside these "
+    "categories, also pass `search`: the product type as shops in {country} name it, in their "
+    "language; products are then looked up in the price sources and compared by total cost only."
 )
 
-NOT_FOUND = {"type": "none", "message": "Not in the sample catalog."}
+NOT_FOUND = {"type": "none", "message": "Not in the catalog, and no price source lists it."}
 
 UPDATE_SETTING_HELP = (
     "Change one item of the shopper's Settings. mode 'apply' only when the shopper plainly states "
@@ -121,6 +126,7 @@ def make_tools(
     tools_enabled: Mapping[str, bool] = MappingProxyType({}),
     memory_store: MemoryStore | None = None,
     trend_card: Callable[[str], dict[str, Any] | None] = lambda card_id: None,
+    open_catalog: OpenCatalog | None = None,
 ) -> list[BaseTool]:
     """The tools. The profile is read at call time, so changes apply at once.
 
@@ -131,10 +137,19 @@ def make_tools(
 
     check_tool_switches(tools_enabled)
 
+    def cat() -> Catalog:
+        """The catalog of this moment: with an open catalog, it grows as products are looked up."""
+        return catalog if open_catalog is None else open_catalog.current()
+
+    def look_up(query: str, limit: int = 1) -> list[Product]:
+        return [] if open_catalog is None else open_catalog.find(query, limit)
+
     @tool("deal_search")
     def deal_search_tool(product: str) -> str:
         """Find the lowest total cost for one named product."""
-        card = deal_search(catalog, product, profile_store.load(), today_fn(), thresholds)
+        card = deal_search(cat(), product, profile_store.load(), today_fn(), thresholds)
+        if card is None and (found := look_up(product)):
+            card = total_cost_for(cat(), found[0], profile_store.load(), today_fn(), thresholds)
         return json.dumps(NOT_FOUND if card is None else with_warning(card.to_json()))
 
     metric_help = "; ".join(
@@ -142,19 +157,23 @@ def make_tools(
         for name, spec in catalog.categories.items()
     )
 
-    @tool("search_products", description=SEARCH_HELP.format(metrics=metric_help))
+    @tool("search_products", description=SEARCH_HELP.format(metrics=metric_help, country=catalog.country))
     def search_products_tool(
-        need: str, budget: str | None = None, metrics: list[str] | None = None
+        need: str, budget: str | float | None = None, metrics: list[str] | None = None, search: str | None = None
     ) -> str:
         """Suggest products for a need (the description above is the one the model sees)."""
-        try:
-            limit = Decimal(budget) if budget else None
-        except InvalidOperation:
-            limit = None  # shortcut: an unreadable budget means no budget, not an error
+        written = "" if budget is None else str(budget).strip()
+        limit = parse_amount(written) if written else None
+        if written and limit is None:
+            return json.dumps({"type": "tool_invalid", "message": "budget must be an amount such as 300, or left out"})
         try:
             card = discover(
-                catalog, need, limit, profile_store.load(), today_fn(), thresholds, metrics, default_metrics
+                cat(), need, limit, profile_store.load(), today_fn(), thresholds, metrics, default_metrics
             )
+            if card is None and (found := look_up(search or need, MAX_RESULTS)):
+                card = discover(
+                    cat(), need, limit, profile_store.load(), today_fn(), thresholds, looked_up=found
+                )
         except UnknownMetric as unknown:
             return json.dumps({"type": "unknown_metric", "available": list(unknown.available)})
         return json.dumps(NOT_FOUND if card is None else card.to_json())
@@ -162,7 +181,7 @@ def make_tools(
     @tool("get_product")
     def get_product_tool(query: str) -> str:
         """Find one product in the catalog by name; returns its id."""
-        product = catalog.find_product(query)
+        product = cat().find_product(query) or next(iter(look_up(query)), None)
         if product is None:
             return json.dumps(NOT_FOUND)
         ref: ProductRef = product_ref(product)
@@ -174,22 +193,23 @@ def make_tools(
 
         Do not add these up; call compute_total_cost for the total.
         """
-        offers = catalog.offers_for(product_id)
+        offers = cat().offers_for(product_id)
         if not offers:
             return json.dumps(NOT_FOUND)
         rows = [
             {
                 "shop": o.offer.shop,
                 "price": format_money(o.offer.price),
-                "shipping": format_money(o.offer.shipping),
+                "shipping": format_money(o.offer.shipping) if o.shipping_known else "unknown",
                 "found_on": o.offer.found_on.isoformat(),
+                "source": o.source,
             }
             for o in offers
         ]
         return json.dumps({"type": "offers", "product_id": product_id, "offers": rows})
 
     def sellers_of(product_id: str) -> set[str]:
-        return {o.offer.shop for o in catalog.offers_for(product_id)}
+        return {o.offer.shop for o in cat().offers_for(product_id)}
 
     def benefit_value(b: Benefit) -> dict[str, str]:
         if b.kind == "coupon":
@@ -217,7 +237,7 @@ def make_tools(
         sellers = sellers_of(product_id)
         if not sellers:
             return json.dumps(NOT_FOUND)
-        rows = benefit_rows(catalog.deals, sellers)
+        rows = benefit_rows(cat().deals, sellers)
         return json.dumps({"type": "deals", "product_id": product_id, "deals": rows})
 
     @tool("get_shop_benefits")
@@ -229,7 +249,7 @@ def make_tools(
         sellers = sellers_of(product_id)
         if not sellers:
             return json.dumps(NOT_FOUND)
-        rows = benefit_rows(catalog.shop_benefits, sellers)
+        rows = benefit_rows(cat().shop_benefits, sellers)
         return json.dumps({"type": "benefits", "product_id": product_id, "benefits": rows})
 
     @tool("get_trend")
@@ -244,11 +264,11 @@ def make_tools(
     @tool("compute_total_cost")
     def compute_total_cost_tool(product_id: str) -> str:
         """Compute the lowest total cost for one product id (the pricing module does the math)."""
-        product = catalog.product(product_id)
+        product = cat().product(product_id)
         card = (
             None
             if product is None
-            else total_cost_for(catalog, product, profile_store.load(), today_fn(), thresholds)
+            else total_cost_for(cat(), product, profile_store.load(), today_fn(), thresholds)
         )
         return json.dumps(NOT_FOUND if card is None else with_warning(card.to_json()))
 
@@ -258,7 +278,7 @@ def make_tools(
             best = card["best"]
             card["warning"] = (
                 None
-                if catalog.sample
+                if card.get("sample")
                 else stale_warning(
                     best["shop"], date.fromisoformat(best["found_on"]), today_fn(), stale_after_days
                 )
@@ -273,9 +293,9 @@ def make_tools(
     @tool("get_cached_deal")
     def get_cached_deal_tool(product_id: str) -> str:
         """Reuse the fresh cached deal for one product id, if there is one."""
-        product = catalog.product(product_id)
+        product = cat().product(product_id)
         asked = product is not None and pending_benefits_question(
-            catalog, product, profile_store.load()
+            cat(), product, profile_store.load()
         )
         hit = None if asked else cache.cached_deal(key_of(product_id), now_fn(), fresh_hours)
         if hit is None:
@@ -286,20 +306,20 @@ def make_tools(
     @tool("save_deal")
     def save_deal_tool(product_id: str) -> str:
         """Keep the best deal for one product id for later questions (call after compute_total_cost)."""
-        product = catalog.product(product_id)
+        product = cat().product(product_id)
         if product is None:
             return json.dumps(NOT_FOUND)
-        card = total_cost_for(catalog, product, profile_store.load(), today_fn(), thresholds)
+        card = total_cost_for(cat(), product, profile_store.load(), today_fn(), thresholds)
         if not isinstance(card, DealCard):  # no deal yet (benefits question open): keep nothing
             return json.dumps({"type": "saved", "saved": False, "product_id": product_id})
         cache.save_deal(key_of(product_id), card.to_json(), now_fn())
-        cache.record_prices(o.offer for o in catalog.offers_for(product_id))
+        cache.record_prices(o.offer for o in cat().offers_for(product_id))
         return json.dumps({"type": "saved", "saved": True, "product_id": product_id})
 
     @tool("get_price_history")
     def get_price_history_tool(product_id: str) -> str:
         """List the prices seen before for one product id (empty until a deal for it was saved)."""
-        if catalog.product(product_id) is None:
+        if cat().product(product_id) is None:
             return json.dumps(NOT_FOUND)
         points = [
             {"shop": p.shop, "price": format_money(p.price), "found_on": p.found_on.isoformat()}
@@ -355,7 +375,7 @@ def make_tools(
         (brands to avoid, benefits held), category (metrics that matter for it) or product (the
         short list or choice); `subject` is the category or product id (empty for profile);
         `confidence` is 0 to 1: how sure you are the shopper meant it."""
-        resolved = resolve_subject(catalog, scope, subject) if scope in SCOPES else subject
+        resolved = resolve_subject(cat(), scope, subject) if scope in SCOPES else subject
         if resolved is None:
             return json.dumps({"type": "error", "message": f"subject {subject!r} is not in the catalog"})
         subject = resolved
@@ -369,23 +389,23 @@ def make_tools(
                 level = profile_store.load().assumption_level
             if should_ask(confidence, level):
                 # Too unsure for the shopper's level: one quick question, nothing is written.
-                question = {**memory_question(catalog, scope, subject, text, confidence), "level": level}
+                question = {**memory_question(cat(), scope, subject, text, confidence), "level": level}
                 chosen = interrupt(question)
                 if chosen not in ("profile", "category", "product"):
                     return json.dumps({"type": "skipped"})
-                scope, subject = rescope(catalog, scope, subject, chosen)
+                scope, subject = rescope(cat(), scope, subject, chosen)
             saved = memory.remember(scope, text, confidence, now_fn(), subject)
         except ValueError as problem:
             return json.dumps({"type": "error", "message": str(problem)})
         if saved.scope == "profile":  # the one-time profile question is now answered
-            profile_store.save(replace(profile_store.load(), profile_facts_asked=True))
+            profile_store.update(lambda current: replace(current, profile_facts_asked=True))
         return json.dumps({"type": "remembered", "id": saved.id, "scope": saved.scope})
 
     @tool("move_memory")
     def move_memory_tool(memory_id: int, scope: str, subject: str = "") -> str:
         """Correct a remembered fact: the shopper says it belongs at another scope (profile,
         category or product). Use the id from recall; `subject` is the category or product id."""
-        resolved = resolve_subject(catalog, scope, subject) if scope in SCOPES else None
+        resolved = resolve_subject(cat(), scope, subject) if scope in SCOPES else None
         if resolved is None:
             return json.dumps({"type": "error", "message": f"cannot move to {scope} {subject!r}"})
         moved = memory.move(memory_id, scope, resolved)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator, Iterator, Sequence
 from typing import Any, Literal
 
@@ -20,7 +21,7 @@ from shopperbuddy.catalog import Catalog
 from shopperbuddy.config import Backend, Settings
 from shopperbuddy.deals import parse_budget
 
-Goal = Literal["deal", "discover", "unclear"]
+Goal = Literal["deal", "discover", "profile", "unclear"]
 ModelKind = Backend
 
 REPLY_BY_CARD = {
@@ -32,7 +33,7 @@ REPLY_BY_CARD = {
 }
 FAILED_REPLY = "I could not complete that step, so I will not guess. Please try again in a moment."
 OFF_REPLY = "That step is switched off in this setup."
-NONE_REPLY = "I could not find that in the sample catalog. Try a product like the Sony headphones."
+NONE_REPLY = "That is not in the sample catalog. Try a product like the Sony headphones."
 OTHER_REPLY = (
     "I am the Demo model and know only the sample catalog. Try asking for the best price of "
     "the Sony headphones, or for headphones for flights under a budget."
@@ -136,6 +137,32 @@ def _alternatives(text: str, catalog: Catalog) -> str | None:
     return product.category
 
 
+_PRICE_ASK = re.compile(
+    r"\b(?:best price|lowest price|price|cheapest|cost|deal)\b(?:\s+(?:for|of|on))?\s+(?:(?:an?|the)\s+)?(?P<what>[^?!.,;]+)",
+    re.IGNORECASE,
+)
+_NOT_A_PRODUCT = frozenset({"it", "this", "that", "them", "these", "those", "one", "me", "now", "today"})
+
+
+def _unknown_product(text: str, catalog: Catalog) -> str | None:
+    """The name in a price ask for a product the catalog does not have ("best price for a Pixel 9").
+
+    Only called once no catalog product or category matched the text. A pronoun is not a name.
+    """
+    if (match := _PRICE_ASK.search(text)) is None:
+        return None
+    name = match["what"].strip()
+    return None if name.casefold() in _NOT_A_PRODUCT else name
+
+
+def _followed_product(messages: Sequence[BaseMessage]) -> str | None:
+    """A follow-up in a deal conversation: the product of the newest card shown, if it was a deal or offer."""
+    card = _latest_card(messages)
+    if card is None or card.get("type") not in {"deal", "offer"}:
+        return None
+    return str(card["product"]["name"])
+
+
 def demo_step(messages: Sequence[BaseMessage], catalog: Catalog) -> AIMessage:
     """Deterministic routing for the Demo model (design 3). No LLM, no price text.
 
@@ -200,11 +227,15 @@ def demo_step(messages: Sequence[BaseMessage], catalog: Catalog) -> AIMessage:
     if catalog.find_category(text):
         budget = parse_budget(text)
         return calls(("search_products", {"need": text, "budget": None if budget is None else str(budget)}))
+    if (unknown := _unknown_product(text, catalog)) is not None:
+        return calls(("get_product", {"query": unknown}))  # the tool answers "not in the sample catalog"
     card = _latest_card(messages)
     if card is not None:
         if card.get("type") == "question":
             pid = {"product_id": card["product"]["id"]}
             return calls(("compute_total_cost", pid), ("save_deal", pid))
+    if (followed := _followed_product(messages)) is not None:  # "any cheaper?": same product again
+        return calls(("get_product", {"query": followed}))
     if (about := _about(messages)) is not None:  # no product or category named: ask about this one
         return calls(("get_product", {"query": about}))
     return AIMessage(content=OTHER_REPLY)
@@ -219,9 +250,13 @@ def demo_route(messages: Sequence[BaseMessage], catalog: Catalog, about: str | N
         return "deal"
     if _changed_metrics(text, messages, catalog) is not None or catalog.find_category(text):
         return "discover"
+    if _unknown_product(text, catalog) is not None:
+        return "deal"  # a named product the catalog lacks: the deal tools say so
     latest = _latest_card(messages)
     if latest is not None and latest.get("type") == "question":
         return "deal"  # the shopper answered the benefits question
+    if _followed_product(messages) is not None:
+        return "deal"  # a follow-up after a deal or offer card
     return "deal" if about is not None else "unclear"
 
 

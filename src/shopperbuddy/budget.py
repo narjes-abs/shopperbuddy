@@ -57,13 +57,21 @@ def budget_hit_note(limit: Limit) -> str:
     return json.dumps({"type": BUDGET_HIT_TYPE, "limit": limit, "message": "Budget reached for this turn."})
 
 
+def _candidates(value: Any) -> bool:
+    """A list of records (products, offers): the lists the budget cuts. A list of plain values,
+    such as a compare card's metric names, is what the result means and is never cut."""
+    return isinstance(value, list) and any(isinstance(v, dict) for v in value)
+
+
 def _cut_lists(value: Any, max_items: int) -> Any:
-    """Lists longer than `max_items` keep their first items; their object gains `more_available`."""
+    """Record lists longer than `max_items` keep their first items; their object gains
+    `more_available`."""
     if isinstance(value, list):
-        return [_cut_lists(v, max_items) for v in value[:max_items]]
+        kept = value[:max_items] if _candidates(value) else value
+        return [_cut_lists(v, max_items) for v in kept]
     if isinstance(value, dict):
         out = {k: _cut_lists(v, max_items) for k, v in value.items()}
-        if any(isinstance(v, list) and len(v) > max_items for v in value.values()):
+        if any(_candidates(v) and len(v) > max_items for v in value.values()):
             out["more_available"] = True
         return out
     return value

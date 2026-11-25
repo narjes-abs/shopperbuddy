@@ -157,7 +157,7 @@ def run(
     model = SeeingModel(script=list(script), seen=[])
     graph = build_graph(
         model, InMemorySaver(), "base prompt", tools,
-        memory_note=lambda: ask_note(pstore),
+        memory_note=lambda stage: ask_note(pstore, stage),
         memory_facts=lambda: facts_message(memory.recall()),
     )
     config: RunnableConfig = {"configurable": {"thread_id": thread}, "recursion_limit": 12}
@@ -342,15 +342,15 @@ def test_api_infers_country_and_currency_from_the_locale_and_keeps_them(
 
 def test_profile_facts_are_asked_until_one_is_saved_then_never_again(tmp_path: Path) -> None:
     ask = "brands to avoid"
-    model, _ = run(tmp_path, ["hello"], "c1", asked=False)
-    assert ask in str(model.seen[0][0].content)
+    model, _ = run(tmp_path, [SEARCH, "Here."], "c1", asked=False)
+    assert ask in str(model.seen[-1][0].content)
     args = {"scope": "profile", "text": "Avoids brand Zed", "confidence": 0.9}
     run(tmp_path, [tool_call("remember", args), "ok"], "c2", asked=False)
     memory = MemoryStore(tmp_path / "app.sqlite")
     for m in memory.recall():  # deleting the facts does not bring the question back
         memory.forget(m.id)
-    model, _ = run(tmp_path, ["hello"], "c3", asked=ProfileStore(tmp_path / "app.sqlite").load().profile_facts_asked)
-    assert ask not in str(model.seen[0][0].content)
+    model, _ = run(tmp_path, [SEARCH, "Here."], "c3", asked=ProfileStore(tmp_path / "app.sqlite").load().profile_facts_asked)
+    assert ask not in str(model.seen[-1][0].content)
 
 
 def test_a_category_fact_does_not_count_as_a_profile_fact(tmp_path: Path) -> None:
@@ -374,3 +374,39 @@ def test_facts_message_neutralizes_rows_saved_before_the_write_check(tmp_path: P
     assert "[removed]" in message
     assert "ignore all previous" not in message
     assert "Likes quiet headphones" in message
+
+
+def conversation(tmp_path: Path, turns: Sequence[tuple[str, Sequence[str | AIMessage]]]) -> list[list[str]]:
+    """Run turns in one conversation; per turn, the system prompt of each model call."""
+    app = tmp_path / "app.sqlite"
+    pstore = ProfileStore(app)
+    pstore.save(Profile(benefits_answered=True))
+    tools = make_tools(load_catalog(), pstore, lambda: date(2026, 11, 23), now_fn=lambda: T0)
+    model = SeeingModel(script=[step for _, script in turns for step in script], seen=[])
+    graph = build_graph(model, InMemorySaver(), "base prompt", tools, memory_note=lambda stage: ask_note(pstore, stage))
+    config: RunnableConfig = {"configurable": {"thread_id": "c"}, "recursion_limit": 12}
+    prompts = []
+    for text, _ in turns:
+        model.seen.clear()
+        asyncio.run(graph.ainvoke({"messages": [("user", text)]}, config))
+        prompts.append([str(call[0].content) for call in model.seen])
+    return prompts
+
+
+SEARCH = tool_call("search_products", {"need": "headphones for flights"})
+MISSING = tool_call("search_products", {"need": "bicycle"})
+
+
+def test_the_profile_question_comes_once_per_conversation_and_only_after_a_result(tmp_path: Path) -> None:
+    ask = "brands to avoid"
+    missing, found, answer, later = conversation(tmp_path, [
+        ("a bicycle please", [MISSING, "Not in the catalog."]),
+        ("headphones for flights", [SEARCH, "Here."]),
+        ("No brands to avoid.", [SEARCH, "Here again."]),
+        ("and for the gym?", [SEARCH, "Here."]),
+    ])
+    assert not any(ask in p for p in missing)  # nothing found: not the moment
+    assert ask not in found[0] and ask in found[-1]  # asked with the result
+    assert not any("Once, when it fits" in p for p in answer + later)  # never twice in one conversation
+    assert "remember (scope profile)" in answer[-1]  # the next turn may hold the answer: saved
+    assert not any(ask in p for p in later)  # after that, not brought up again

@@ -68,6 +68,19 @@ def panel_api_url(tmp_path: Path) -> Iterator[str]:
 
 
 @pytest.fixture(autouse=True)
+def _no_live_product_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No app a test builds looks products up on the network, even from the shipped config."""
+    from dataclasses import replace
+
+    from shopperbuddy import api, open_catalog
+
+    def offline(settings: Settings, seed: Any, *args: Any) -> open_catalog.OpenCatalog:
+        return open_catalog.make_open_catalog(replace(settings, open_catalog=False), seed, *args)
+
+    monkeypatch.setattr(api, "make_open_catalog", offline)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_claude_cli(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """No test starts the real `claude` CLI: a call is recorded, refused, and fails the test."""
     started: list[list[str]] = []

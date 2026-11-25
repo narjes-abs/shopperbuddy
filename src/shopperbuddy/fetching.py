@@ -17,7 +17,6 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
-from urllib.robotparser import RobotFileParser
 
 import httpx
 
@@ -44,6 +43,45 @@ class FetchResult:
 
 def _skipped(reason: str, status: int | None = None) -> FetchResult:
     return FetchResult(skip=reason, status=status)
+
+
+class Robots:
+    """robots.txt rules for one user agent, matched the way RFC 9309 says: the group that names the
+    agent's product token, else the `*` group; the longest matching pattern wins and Allow wins a tie.
+    (The standard library's parser takes the first matching line, so an early `Allow: /` hid every
+    later Disallow.)"""
+
+    def __init__(self, text: str, user_agent: str) -> None:
+        token = user_agent.split("/")[0].strip().casefold()
+        groups: dict[str, list[tuple[bool, str]]] = {}
+        agents: list[str] = []
+        in_rules = False
+        for raw in text.splitlines():
+            key, _, value = raw.split("#", 1)[0].partition(":")
+            key, value = key.strip().casefold(), value.strip()
+            if key == "user-agent":
+                if in_rules:
+                    agents, in_rules = [], False
+                agents.append(value.casefold())
+                groups.setdefault(agents[-1], [])
+            elif key in ("allow", "disallow") and agents:
+                in_rules = True
+                if value:  # an empty Disallow allows everything
+                    for agent in agents:
+                        groups[agent].append((key == "allow", value))
+        self._rules = groups.get(token, groups.get("*", []))
+
+    def can_fetch(self, url: str) -> bool:
+        parts = urlsplit(url)
+        path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+        best: tuple[int, bool] | None = None
+        for allow, pattern in self._rules:
+            anchored = pattern.endswith("$")
+            body = pattern[:-1] if anchored else pattern
+            regex = "".join(".*" if c == "*" else re.escape(c) for c in body) + ("$" if anchored else "")
+            if re.match(regex, path) and (best is None or (len(pattern), allow) > best):
+                best = (len(pattern), allow)
+        return best is None or best[1]
 
 
 class _RunLimit(Exception):
@@ -119,7 +157,7 @@ class PoliteFetcher:
         # No cookie jar is kept (see `_request`); redirects are followed by hand.
         self._client = httpx.Client(transport=transport, follow_redirects=False, timeout=settings.timeout_s)
         self._last_request: dict[str, float] = {}
-        self._robots: dict[str, RobotFileParser | str] = {}  # parser, or the reason the host is skipped
+        self._robots: dict[str, Robots | str] = {}  # the rules, or the reason the host is skipped
         self._blocked: set[str] = set()
         self._requests = 0  # every GET sent: robots.txt and redirect hops count
         self._runs: dict[str, _SourceRun] = {}
@@ -172,7 +210,7 @@ class PoliteFetcher:
             host = urlsplit(url).hostname or ""
             if host in self._blocked:
                 return _skipped("host_blocked")
-            if (refused := self._robots_refusal(host, url)) is not None:
+            if not source.ignore_robots and (refused := self._robots_refusal(host, url)) is not None:
                 return _skipped(refused)
             try:
                 status, headers, body = self._request(host, url)
@@ -235,14 +273,12 @@ class PoliteFetcher:
         rules = self._robots[host]
         if isinstance(rules, str):
             return rules
-        return None if rules.can_fetch(self._s.user_agent, url) else "robots_disallow"
+        return None if rules.can_fetch(url) else "robots_disallow"
 
-    def _read_robots(self, host: str) -> RobotFileParser | str:
-        parser = RobotFileParser()
+    def _read_robots(self, host: str) -> Robots | str:
         url = f"https://{host}/robots.txt"
         if self._store is not None and (kept := self._store.cached(url, self._now(), self._s.robots_ttl_hours)):
-            parser.parse(kept.decode("utf-8", errors="replace").splitlines())
-            return parser
+            return Robots(kept.decode("utf-8", errors="replace"), self._s.user_agent)
         try:
             status, _, body = self._request(host, url)
         except _RunLimit:
@@ -250,14 +286,12 @@ class PoliteFetcher:
         except (httpx.HTTPError, httpx.InvalidURL):
             return "robots_unreadable"
         if status == 404:
-            parser.parse([])  # no robots.txt: everything is allowed
-            return parser
+            return Robots("", self._s.user_agent)  # no robots.txt: everything is allowed
         if status != 200 or body is None:
             return "robots_unreadable"
         if self._store is not None:
             self._store.keep(url, self._now(), body)
-        parser.parse(body.decode("utf-8", errors="replace").splitlines())
-        return parser
+        return Robots(body.decode("utf-8", errors="replace"), self._s.user_agent)
 
     def finish_run(self) -> None:
         """Record each source's run in its health row: good when something was read and the source

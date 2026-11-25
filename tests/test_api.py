@@ -145,7 +145,7 @@ def test_health_reports_the_model_kind(tmp_path: Path) -> None:
     app = create_app(make_settings(tmp_path), fake_model(), "demo")
     with TestClient(app) as client:
         response = client.get("/health")
-    assert response.json() == {"status": "ok", "model": "demo", "model_id": "demo", "deal_fresh_hours": 24}
+    assert response.json() == {"status": "ok", "model": "demo", "model_id": "demo", "catalog_version": "sample", "deal_fresh_hours": 24, "max_message_chars": 500}
 
 
 def test_deal_search_turn_emits_one_status_before_the_first_result(tmp_path: Path) -> None:
@@ -249,7 +249,7 @@ def test_switch_answers_200_and_health_follows(tmp_path: Path) -> None:
     body = response.json()
     assert body["active"]["id"] == "fake-b"
     assert body["check"]["ok"] is True
-    assert health == {"status": "ok", "model": "openrouter", "model_id": "fake-b", "deal_fresh_hours": 24}
+    assert health == {"status": "ok", "model": "openrouter", "model_id": "fake-b", "catalog_version": "sample", "deal_fresh_hours": 24, "max_message_chars": 500}
 
 
 def test_failed_check_answers_409_with_the_reason_and_keeps_the_active_model(

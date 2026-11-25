@@ -15,7 +15,7 @@ from shopperbuddy.chat_models import demo_step, make_chat_model
 from shopperbuddy.config import DEFAULT_CONFIG, Settings, load_settings
 
 CATALOG = load_catalog()
-NONE_TEXT = "I could not find that in the sample catalog. Try a product like the Sony headphones."
+NONE_TEXT = "That is not in the sample catalog. Try a product like the Sony headphones."
 OTHER_TEXT = (
     "I am the Demo model and know only the sample catalog. Try asking for the best price of "
     "the Sony headphones, or for headphones for flights under a budget."
@@ -59,7 +59,7 @@ def test_key_gives_openrouter_model() -> None:
             {"type": "compare"},
             "Here are the best fits from the sample catalog. Tap a card for details.",
         ),
-        ({"type": "none", "message": "Not in the sample catalog."}, NONE_TEXT),
+        ({"type": "none", "message": "Not in the catalog, and no price source lists it."}, NONE_TEXT),
         ({"type": "offer"}, OFFER_TEXT),
     ],
 )
@@ -121,9 +121,14 @@ def test_an_offer_conversation_calls_get_trend_with_the_id_and_nothing_else() ->
 
 
 def test_rule_5_unknown_text_gets_the_demo_text() -> None:
-    reply = step(HumanMessage("Best price for a Zorblax 9000"))
+    reply = step(HumanMessage("hello there"))
     assert reply.content == OTHER_TEXT
     assert not reply.tool_calls
+
+
+def test_a_price_ask_for_an_unknown_product_looks_it_up_so_the_tool_says_not_found() -> None:
+    (call,) = step(HumanMessage("Best price for a Zorblax 9000")).tool_calls
+    assert (call["name"], call["args"]) == ("get_product", {"query": "Zorblax 9000"})
 
 
 def test_rule_1_and_5_texts_have_no_digits_or_currency() -> None:

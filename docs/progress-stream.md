@@ -24,7 +24,7 @@
 | `found` | The turn found a `deal`, `compare` or `offer` card, or it was a follow-up that searched nothing new about a result already found. |
 | `none` | The search ran and found nothing, or the shopper skipped the open question. |
 | `question` | The turn waits on a quick question. |
-| `clarify` | The request was not clear yet, so the assistant asked what the shopper means. |
+| `clarify` | No search ran: the request was not clear yet, or the shopper only told something about themselves (a setting or memory may have been saved). The assistant answered or asked what the shopper needs. |
 | `failed` | The turn failed (an `error` event on the stream). |
 | `interrupted` | History only. The server stopped during that turn. The history then ends with an assistant item "This answer was interrupted. Please ask again.", and the next message resumes the lost request. |
 

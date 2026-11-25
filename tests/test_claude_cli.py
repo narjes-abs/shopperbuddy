@@ -255,7 +255,7 @@ def test_the_start_choice_is_the_cli_when_claude_is_installed(
     chat, kind = start_model(settings_with_cli(tmp_path), load_catalog())
     assert (kind, isinstance(chat, ClaudeCliChatModel) and chat.model) == ("claude_cli", "sonnet")
     with TestClient(create_app(settings_with_cli(tmp_path))) as client:
-        assert client.get("/health").json() == {"status": "ok", "model": "claude_cli", "model_id": "sonnet", "deal_fresh_hours": 24}
+        assert client.get("/health").json() == {"status": "ok", "model": "claude_cli", "model_id": "sonnet", "catalog_version": "sample", "deal_fresh_hours": 24, "max_message_chars": 500}
         active = client.get("/models").json()["active"]
     assert active == {"id": "sonnet", "label": "Claude CLI", "backend": "claude_cli"}
 
@@ -300,7 +300,7 @@ def test_switching_to_the_cli_needs_no_key_and_runs_the_normal_check(
         response = client.put("/models/active", json={"id": "sonnet"})
         health = client.get("/health").json()
     assert response.status_code == 200 and response.json()["check"]["ok"] is True
-    assert health == {"status": "ok", "model": "claude_cli", "model_id": "sonnet", "deal_fresh_hours": 24}
+    assert health == {"status": "ok", "model": "claude_cli", "model_id": "sonnet", "catalog_version": "sample", "deal_fresh_hours": 24, "max_message_chars": 500}
     assert len(runner.calls) == 2  # the text probe, then the tool probe
 
 

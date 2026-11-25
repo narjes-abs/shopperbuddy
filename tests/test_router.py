@@ -216,3 +216,71 @@ def test_classifier_after_a_list_is_told_about_it() -> None:
     messages = [HumanMessage("headphones"), AIMessage("x"), compare, AIMessage("ok"), HumanMessage("drop battery")]
     sent = classifier_input(messages)
     assert [m.content for m in sent] == [LIST_NOTE, "drop battery"]
+
+
+def settings_call(key: str, value: str, quote: str, call_id: str) -> dict[str, Any]:
+    args = {"key": key, "op": "add", "value": value, "mode": "apply", "reason": "You said so.", "quote": quote}
+    return {"name": "update_setting", "args": args, "id": call_id}
+
+
+def test_a_profile_statement_alone_reaches_the_settings_tools(tmp_path: Path) -> None:
+    """'I bank with Revolut and have PAYBACK' names no product: it is saved, not asked about."""
+    text = "I bank with Revolut and have PAYBACK"
+    bank = AIMessage(content="", tool_calls=[settings_call("bank_providers", "Revolut", "I bank with Revolut", "s1")])
+    card = AIMessage(content="", tool_calls=[settings_call("memberships", "PAYBACK", "have PAYBACK", "s2")])
+    model = RecordingModel(script=[route_call("profile"), bank, card, "Saved both."], bound=[])
+    store = ProfileStore(tmp_path / "app.sqlite")
+    store.save(Profile(benefits_answered=True))
+    graph = build_graph(model, InMemorySaver(), "p", make_tools(CATALOG, store, lambda: date(2026, 11, 21)), route=True)
+    config: RunnableConfig = {"configurable": {"thread_id": "t"}, "recursion_limit": 14}
+    state = asyncio.run(graph.ainvoke({"messages": [("user", text)]}, config))
+    assert sorted(model.bound[-1]) == ["move_memory", "recall", "remember", "update_setting"]
+    assert store.load().bank_providers == ("Revolut",)
+    assert store.load().memberships == ("PAYBACK",)
+    assert state["outcome"] == "clarify"  # no search ran
+
+
+def test_a_profile_statement_in_a_deal_search_keeps_the_search(tmp_path: Path) -> None:
+    script: list[str | AIMessage] = [
+        route_call("deal"),
+        tool_call("compute_total_cost", {"product_id": "sony-wh1000xm5"}),
+        "Found it.",
+        route_call("profile"),
+        "Noted.",
+        route_call("unclear"),
+        "Still the cheapest.",
+    ]
+    model = RecordingModel(script=script, bound=[])
+    store = ProfileStore(tmp_path / "app.sqlite")
+    store.save(Profile(benefits_answered=True))
+    graph = build_graph(model, InMemorySaver(), "p", make_tools(CATALOG, store, lambda: date(2026, 11, 21)), route=True)
+    config: RunnableConfig = {"configurable": {"thread_id": "t"}, "recursion_limit": 14}
+    for text in ("price of the sony", "I have PAYBACK", "any cheaper?"):
+        state = asyncio.run(graph.ainvoke({"messages": [("user", text)]}, config))
+        assert state["goal"] == "deal", text
+        assert "compute_total_cost" in model.bound[-1], text
+
+
+def test_a_profile_goal_is_not_kept_by_a_follow_up(tmp_path: Path) -> None:
+    script: list[str | AIMessage] = [route_call("profile"), "Noted.", route_call("unclear"), "What do you need?"]
+    model = RecordingModel(script=script, bound=[])
+    store = ProfileStore(tmp_path / "app.sqlite")
+    graph = build_graph(model, InMemorySaver(), "p", make_tools(CATALOG, store, lambda: date(2026, 11, 21)), route=True)
+    config: RunnableConfig = {"configurable": {"thread_id": "t"}, "recursion_limit": 14}
+    asyncio.run(graph.ainvoke({"messages": [("user", "I have PAYBACK")]}, config))
+    state = asyncio.run(graph.ainvoke({"messages": [("user", "ok")]}, config))
+    assert state["goal"] == "unclear"
+    assert state["messages"][-1].content == "What do you need?"
+
+
+def test_a_profile_turn_is_told_that_products_can_be_searched_next(tmp_path: Path) -> None:
+    class Seeing(RecordingModel):
+        seen: list[list[BaseMessage]] = []
+
+        def _generate(self, messages: list[BaseMessage], *a: Any, **k: Any) -> Any:
+            self.seen.append(list(messages))
+            return super()._generate(messages, *a, **k)
+
+    model = Seeing(script=[route_call("profile"), "Noted. What do you need?"], bound=[], seen=[])
+    run(tmp_path, model, "I prefer over-ear headphones")
+    assert any("never say you cannot search" in str(m.content) for m in model.seen[-1])

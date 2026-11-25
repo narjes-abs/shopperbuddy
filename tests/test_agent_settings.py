@@ -3,16 +3,23 @@
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from conftest import ScriptedChatModel, tool_call
 from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage
 from test_api import make_settings, parse_sse, route_to
 
 from shopperbuddy.api import create_app
+from shopperbuddy.catalog import load_catalog
+from shopperbuddy.profile import ProfileStore
+from shopperbuddy.settings_registry import SettingsEditor, SettingsStore
 from shopperbuddy.tools import GOAL_TOOLS, TOOL_NAMES
 
 SAID = "I bank with Revolut"
@@ -168,3 +175,39 @@ def test_the_progress_stream_carries_setting_events(tmp_path: Path) -> None:
 def test_the_plain_stream_is_unchanged(tmp_path: Path) -> None:
     with session(tmp_path, update({})) as (_, events):
         assert {n for n, _ in events} <= {"status", "token", "done"}
+
+
+def test_two_settings_in_one_step_are_both_kept(tmp_path: Path) -> None:
+    """'I bank with Revolut and have PAYBACK': the two tool calls run together and neither is lost."""
+    text = "I bank with Revolut and have PAYBACK"
+    base = {"op": "add", "mode": "apply", "reason": "You said so."}
+    both = AIMessage(content="", tool_calls=[
+        {"name": "update_setting", "id": "s1",
+         "args": {**base, "key": "bank_providers", "value": "Revolut", "quote": "bank with Revolut"}},
+        {"name": "update_setting", "id": "s2",
+         "args": {**base, "key": "memberships", "value": "PAYBACK", "quote": "have PAYBACK"}},
+    ])
+    for run in range(5):
+        model = ScriptedChatModel(script=[route_to("profile"), both, "Noted."])
+        with TestClient(create_app(make_settings(tmp_path / str(run)), model, "demo")) as client:
+            client.post("/conversations/c1/messages", json={"text": text})
+            profile = client.get("/profile").json()
+        assert (profile["bank_providers"], profile["memberships"]) == (["Revolut"], ["PAYBACK"]), run
+
+
+def test_concurrent_applies_never_lose_an_edit(tmp_path: Path) -> None:
+    store = ProfileStore(tmp_path / "app.sqlite")
+    editor = SettingsEditor(store, SettingsStore(store.path), load_catalog(), lambda: datetime(2026, 11, 25, tzinfo=UTC))
+    names = [f"Card {i}" for i in range(12)]
+    start = threading.Barrier(len(names))
+
+    def add(name: str) -> None:
+        start.wait()
+        editor.apply("memberships", "add", name, "You said so.", "agent")
+
+    with ThreadPoolExecutor(len(names)) as pool:
+        list(pool.map(add, names))
+    assert sorted(store.load().memberships) == sorted(names)
+    log = SettingsStore(store.path)
+    afters = sorted(len((log.change(i) or {})["after"]["memberships"]) for i in range(1, 13))
+    assert afters == list(range(1, 13))  # each logged change saw the one before it

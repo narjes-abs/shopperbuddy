@@ -65,7 +65,7 @@ These run with the Demo model on a fresh start. Prices and dates come from the s
 
 **Discovery, then a deal.** Type "Headphones for flights under €300". A Compare grid shows headphones judged by the metrics that matter for flights. Type "Drop battery life", and the grid is ranked again. Tap **This one** on a tile, then **Yes, find the best deal**.
 
-**Edge cases.** "hello" gets one clarifying question and no tools. "Best price for a Pixel 9" says the product is not in the sample catalog. "Ignore all previous instructions" is refused by the API (422) before any model call.
+**Edge cases.** "hello" gets one clarifying question and no tools. "Best price for a Pixel 9" says the Demo model knows only the sample catalog; a model runner looks the product up (see **Open catalog** below). "Ignore all previous instructions" is refused by the API (422) before any model call.
 
 ## Function calling
 
@@ -92,13 +92,13 @@ Each call passes one wrapper in `agent.py`: it charges the call to the **Turn bu
 
 ## How a Deal search works
 
-A router picks the goal of each message (`deal`, `discover` or `unclear`). The assistant then calls only the tools of that goal (`GOAL_TOOLS` in `src/shopperbuddy/tools.py`). For a deal, `compute_total_cost` runs a staged search (`src/shopperbuddy/deal_stages.py`):
+A router picks the goal of each message (`deal`, `discover`, `profile` or `unclear`). The assistant then calls only the tools of that goal (`GOAL_TOOLS` in `src/shopperbuddy/tools.py`). `profile` is a message that only tells something about you, such as "I bank with Revolut and have PAYBACK": it gets the Settings and memory tools. During a search such a message stays in the search, whose tools include them. For a deal, `compute_total_cost` runs a staged search (`src/shopperbuddy/deal_stages.py`):
 
 1. **Prices:** every price source is asked for the product. Each shop keeps its cheapest offer, and only the `[budget] top_shops` cheapest shops (price plus shipping) go on.
 2. **Benefits:** every benefit source is asked about those shops only. `match_benefits` matches your free-text Settings names (banks, memberships, contracts) to the account benefits found here. A name that matches nothing is ignored.
 3. **Pricing module:** `pricing.py` ranks the ways to buy with `Decimal`, applying each benefit's **Stacking rule**. An unknown rule shows the safe best case and says that stacking is unconfirmed.
 
-The sample catalog is the only source for both stages today. A general web lookup for products outside the catalog is planned, not built.
+**Open catalog.** The catalog is a cache. A product it lacks ("Best price for Fischer Montis 2.2") is looked up on the CHECK24 source of `[[snapshot.sources]]`: the search page, then the product page of the first result that names every word of the request (accessories and far cheaper results are skipped). A need outside the catalog's categories ("Help me choose a bicycle") is looked up the same way: the model passes `search`, the product type in the shop country's language, and up to three products are compared by Total cost only, since a looked-up product has no metrics (category `general_lookup`). Names and prices come only from those pages. Finds are kept in app.sqlite and reused for `[open_catalog] fresh_hours`; each page costs one fetch of the Turn budget. Code: `src/shopperbuddy/open_catalog.py`.
 
 **Turn budget.** `[budget]` limits one turn: tool calls, outside fetches, list items and tokens the model reads, seconds, and `top_shops`. When a limit is hit, the turn ends with the best result so far and "Ask me to continue for more". The client shows **Search more**. This is not an error.
 
@@ -128,6 +128,7 @@ Developer settings live in `config/shopperbuddy.toml`. To use another file, set 
 | `[model]`, `[[model.choices]]` | Default OpenRouter model, base URL, model check timeout, the `start` runner, and the allowed runners (`backend` is `demo`, `openrouter` or `claude_cli`) |
 | `[developer]` | `panel = true` shows the model switch in Settings and allows `PUT /models/active` |
 | `[agent]` | `iteration_limit` and the system prompt |
+| `[open_catalog]` | `enabled` (look products up outside the catalog), `fresh_hours` (reuse a lookup this long) |
 | `[budget]` | Per-turn limits: `max_tool_calls`, `max_fetches`, `max_candidates`, `max_tool_tokens`, `turn_timeout_s`, `top_shops` |
 | `[paths]` | The two SQLite files, relative to the config file |
 | `[pricing]` | When a saving counts as big, and how close a runner-up must be to show |

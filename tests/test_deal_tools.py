@@ -53,7 +53,7 @@ def test_get_product_unknown_is_the_honest_none_result(tmp_path: Path) -> None:
     (result,) = payloads(
         run_scripted(tmp_path, [tool_call("get_product", {"query": "Zorblax 9000"}), "ok"])
     )
-    assert result == {"type": "none", "message": "Not in the sample catalog."}
+    assert result == {"type": "none", "message": "Not in the catalog, and no price source lists it."}
 
 
 def test_get_offers_lists_every_shop_with_price_shipping_and_date(tmp_path: Path) -> None:
@@ -68,6 +68,7 @@ def test_get_offers_lists_every_shop_with_price_shipping_and_date(tmp_path: Path
         "price": "279.00",
         "shipping": "4.99",
         "found_on": "2026-11-20",
+        "source": "sample",
     }
 
 
@@ -92,7 +93,7 @@ def test_compute_total_cost_unknown_product_id_is_the_none_result(tmp_path: Path
     (result,) = payloads(
         run_scripted(tmp_path, [tool_call("compute_total_cost", {"product_id": "nope"}), "ok"])
     )
-    assert result == {"type": "none", "message": "Not in the sample catalog."}
+    assert result == {"type": "none", "message": "Not in the catalog, and no price source lists it."}
 
 
 def test_get_deals_lists_the_deals_at_shops_that_sell_the_product(tmp_path: Path) -> None:

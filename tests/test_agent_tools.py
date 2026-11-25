@@ -69,7 +69,7 @@ def test_unknown_product_returns_a_none_result(tmp_path: Path) -> None:
     (tool_message,) = tool_messages(messages)
     assert json.loads(str(tool_message.content)) == {
         "type": "none",
-        "message": "Not in the sample catalog.",
+        "message": "Not in the catalog, and no price source lists it.",
     }
 
 
@@ -117,3 +117,22 @@ def test_get_trend_returns_the_stored_card_as_an_offer_and_none_when_unknown(tmp
     offer = json.loads(tool.invoke({"id": "live:a:1"}))
     assert offer["type"] == "offer" and offer["amount"] == "249.00" and "score" not in offer
     assert json.loads(tool.invoke({"id": "live:a:2"}))["type"] == "none"
+
+
+@pytest.mark.parametrize("budget", ["under €300", "300 EUR", "€300", "300", 300, "300.00"])
+def test_a_budget_written_with_words_or_a_currency_still_flags_over_budget_items(
+    tmp_path: Path, budget: Any
+) -> None:
+    """The Claude CLI passes budget "under €300": the card keeps 300 and flags the AirPods Max."""
+    script = [tool_call("search_products", {"need": "headphones for flights", "budget": budget}), FINAL]
+    (tool_message,) = tool_messages(run(tmp_path, script, Profile(benefits_answered=True)))
+    card = json.loads(str(tool_message.content))
+    assert card["budget"] == "300.00"
+    over = {i["product"]["name"] for i in card["items"] if "Over budget" in i["chips"]}
+    assert over == {"Apple AirPods Max"}
+
+
+def test_a_budget_with_no_amount_is_sent_back_to_the_model(tmp_path: Path) -> None:
+    script = [tool_call("search_products", {"need": "headphones for flights", "budget": "cheap"}), FINAL]
+    (tool_message,) = tool_messages(run(tmp_path, script, Profile(benefits_answered=True)))
+    assert json.loads(str(tool_message.content))["type"] == "tool_invalid"

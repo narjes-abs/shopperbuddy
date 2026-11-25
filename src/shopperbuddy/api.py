@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 from shopperbuddy.agent import FOUND_TYPES, TOOL_FAILED, TurnOutcome, build_graph
 from shopperbuddy.budget import BUDGET_HIT_TYPE, WRAP_UP_TEXT, TurnSpend
 from shopperbuddy.catalog import Catalog, benefit_label, load_catalog
+from shopperbuddy.open_catalog import make_open_catalog
 from shopperbuddy.chat_models import ModelKind
 from shopperbuddy.config import Settings, load_settings
 from shopperbuddy.conversations import (
@@ -82,7 +83,7 @@ class AboutIn(BaseModel):
 
 class MessageIn(BaseModel):
     about: AboutIn | None = None
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]  # longest: [chat]
 
     @field_validator("text", mode="after")
     @classmethod
@@ -226,7 +227,9 @@ class HealthOut(BaseModel):
     status: Literal["ok"]
     model: ModelKind
     model_id: str
+    catalog_version: str  # changes whenever the catalog's offers change ("sample" for the sample)
     deal_fresh_hours: int  # [cache] deal_fresh_hours: how long the client may show its cached page data
+    max_message_chars: int  # [chat] max_message_chars: the longest message the API takes
 
 
 class ModelOut(BaseModel):
@@ -268,7 +271,7 @@ def create_app(
     # aiosqlite logs each statement with its values at DEBUG, which would hold the shopper's words.
     logging.getLogger("aiosqlite").setLevel(logging.WARNING)
     settings = settings or load_settings()
-    catalog = catalog or load_catalog()
+    catalog = catalog or load_catalog(settings.snapshot_path)
     check_default_metrics(catalog, settings.default_metrics)
     check_tool_switches(settings.tools_enabled)
     install_log_redaction()
@@ -292,6 +295,7 @@ def create_app(
         live_sources=trend_sources,
     )
     memory_store = MemoryStore(settings.app_path)
+    open_catalog = make_open_catalog(settings, catalog, now_fn)
     settings_store = SettingsStore(settings.app_path)
     editor = SettingsEditor(profile_store, settings_store, catalog, now_fn)
 
@@ -366,10 +370,11 @@ def create_app(
             settings.tools_enabled,
             memory_store,
             live_trend,
+            open_catalog,
         )
         async with AsyncSqliteSaver.from_conn_string(str(settings.threads_path)) as saver:
             app.state.graph = build_graph(chat_model, saver, settings.system_prompt, tools, route=True,
-                memory_note=lambda: ask_note(profile_store),
+                memory_note=lambda stage: ask_note(profile_store, stage),
                 memory_facts=lambda: facts_message(memory_store.recall()),
             )
             await fill_index_from_threads(saver)
@@ -563,6 +568,10 @@ def create_app(
     async def send_message(
         conversation_id: ConversationId, body: MessageIn, request: Request, progress: bool = False
     ) -> StreamingResponse:
+        if len(body.text) > settings.max_message_chars:
+            raise HTTPException(
+                status_code=422, detail=f"A message holds at most {settings.max_message_chars} characters."
+            )
         graph = request.app.state.graph
         started: dict[str, str] | None = None
         if body.about is not None and not index.exists(conversation_id):  # about counts on the first message only
@@ -572,7 +581,7 @@ def create_app(
                     raise HTTPException(status_code=422, detail="That offer is not available.")
                 started = {"kind": "trend", "id": offer["id"], "name": offer["title"]}
             else:
-                product = next((p for p in catalog.products if p.id == body.about.id), None)
+                product = next((p for p in open_catalog.current().products if p.id == body.about.id), None)
                 if product is None:
                     raise HTTPException(status_code=422, detail="That product is not in the catalog.")
                 started = {"kind": "product", "id": product.id, "name": product.name}
@@ -672,7 +681,7 @@ def create_app(
     @app.patch("/memories/{memory_id}")
     def move_memory(memory_id: int, body: MemoryMoveIn) -> MemoryOut:
         """A correction: move a memory to the scope it really belongs at."""
-        subject = resolve_subject(catalog, body.scope, body.subject)
+        subject = resolve_subject(open_catalog.current(), body.scope, body.subject)
         if subject is None:
             raise HTTPException(status_code=422, detail="Unknown or missing category or product.")
         moved = memory_store.move(memory_id, body.scope, subject)
@@ -694,8 +703,11 @@ def create_app(
         profile = profile_store.load()
         region = region_of(accept_language)
         if not profile.country and region is not None:  # inferred once; never asked
-            profile = replace(profile, country=region.country, currency=region.currency)
-            profile_store.save(profile)
+            _, profile = profile_store.update(
+                lambda current: current
+                if current.country
+                else replace(current, country=region.country, currency=region.currency)
+            )
         return profile_out(profile)
 
     @app.put("/profile")
@@ -720,8 +732,7 @@ def create_app(
                     changes[key] = getattr(edit(current, key, "set", changes[key], catalog), key)
                 except SettingError as problem:
                     raise HTTPException(status_code=422, detail=str(problem)) from problem
-        updated = replace(current, **changes)
-        profile_store.save(updated)
+        _, updated = profile_store.update(lambda latest: replace(latest, **changes))
         settings_store.touch([k for k in changes if k in SETTINGS], "user", now_fn())
         return profile_out(updated)
 
@@ -776,7 +787,7 @@ def create_app(
         thresholds = SavingThresholds(
             settings.big_saving_share, settings.big_saving_amount, settings.runner_up_margin
         )
-        detail = product_detail(catalog, product_id, profile_store.load(), today_fn(), thresholds)
+        detail = product_detail(open_catalog.current(), product_id, profile_store.load(), today_fn(), thresholds)
         if detail is None:
             raise HTTPException(status_code=404, detail="Not in the catalog.")
         return detail.to_json()
@@ -801,7 +812,9 @@ def create_app(
     async def health() -> HealthOut:
         return HealthOut(
             status="ok", model=registry.active().backend, model_id=registry.active().id,
+            catalog_version=catalog.version,
             deal_fresh_hours=settings.deal_fresh_hours,
+            max_message_chars=settings.max_message_chars,
         )
 
     def model_out(active: Any) -> ModelOut:
