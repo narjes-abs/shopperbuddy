@@ -16,3 +16,12 @@ We chose a single polite fetcher with injected transport over fetching wherever 
 ## Shipped source (checked 2026-11-23)
 
 One source is on: the mydealz RSS feed `https://www.mydealz.de/rss/deals` (`terms_ok = true`, `images_ok = false`). Deciding quotes: robots.txt, `User-agent: *` starts with "Allow: /" and does not name `/rss`; the terms say nothing on bots, scraping or feeds (closest, Part A 7.1, "die unbefugte Verwendung auf fremden Webseiten ohne unsere vorherige Zustimmung", is about republishing). Pictures: no grant (Part A 7.2), so the feed's `media:content` is never shown. Only the title, link, `pepper:merchant` price and date are used. MediaMarkt and idealo stay off: no stable page with a structured price, and idealo was not readable.
+
+## Amendment 2026-11-25: old price, category and shop from the deal feed
+
+The mydealz feed has no structured old price, so every item failed the gate (`no_reference_price`) and the tab showed only sample cards. Two changes, both done by code, never by the model:
+
+- **Old price from the description, narrowly.** A reference price (`kind = "was_price"`) is read only from "<deal price> statt <old price>" or "<deal price> (UVP <old price>)", where the deal price equals the structured `pepper:merchant` price and the old price is higher (`trend_feeds.was_price`). Any other number in the text is ignored. The saving is still computed in `pricing`.
+- **Hot deals without an old price are kept.** A deal-feed item (`hot`) with a price but no old price passes the gate and is scored on time (posted today or yesterday 1, within 3 days 0.5) and featured, with no saving reason. Items without a price are still dropped. Shop feeds without a sale price still drop as before.
+
+Also used now: the item's `<category>` (mapped to a household category in `trend_feeds.PEPPER_CATEGORIES`), the merchant name as the shop, and `pubDate` as `posted_at`.

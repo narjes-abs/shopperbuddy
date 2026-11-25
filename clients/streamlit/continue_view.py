@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from cards_view import ago, day_month, md_escape, money
+from price_view import Price, price_md
 
 MAX_ROWS = 1  # Home shows the last active chat; the rest are on the History tab
 TITLE_LIMIT = 40
@@ -45,9 +46,20 @@ def result_line(result: dict[str, Any] | None) -> str:
     )
 
 
+def result_md(result: dict[str, Any] | None) -> str:
+    """The result line as Markdown: `Sony WH-1000XM5 · ~~€289.00~~ → **€268.99** at AudioHub · price from 20 Nov`."""
+    if not result:
+        return ""
+    price = price_md(Price(result["total_cost"], result["currency"], result.get("reference_amount")))
+    return (
+        f"{md_escape(result['product_name'])} · {price} "
+        f"at {md_escape(result['shop'])} · price from {day_month(result['found_on'])}"
+    )
+
+
 def row_label(item: dict[str, Any], now: datetime) -> str:
     """The Markdown label of one conversation row: bold title, result line, how long ago."""
     title = md_escape(clean_title(item["title"]))
-    result = md_escape(result_line(item["last_result"]))
+    result = result_md(item["last_result"])
     when = ago(now, datetime.fromisoformat(item["updated_at"]))
     return "\n\n".join(part for part in (f"**{title}**", result, f":gray[{when}]") if part)

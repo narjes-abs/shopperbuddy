@@ -48,6 +48,8 @@ class Candidate:
     product_code: str | None = None
     ends_on: date | None = None
     summary: str | None = None
+    posted_at: datetime | None = None  # when the source posted the item (a live deal feed); None for samples
+    hot: bool = False  # a live deal-feed post (community picked); kept without a reference price
     picture: dict[str, Any] = field(default_factory=dict)
     reasons: tuple[dict[str, str], ...] = ()  # extra reasons (deal, your_benefit); the picker adds saving and ends
     target: dict[str, str] = field(default_factory=dict)
@@ -111,6 +113,8 @@ class TrendCard:
 
     def to_json(self) -> dict[str, Any]:
         c = self.candidate
+        ref = c.reference
+        has_saving = ref is not None and self.saving > 0
         return {
             "id": c.id,
             "kind": c.kind,
@@ -121,7 +125,13 @@ class TrendCard:
             "amount": pricing.format_money(c.amount),
             "amount_label": c.amount_label,
             "currency": c.currency,
+            "reference_amount": pricing.format_money(ref.amount) if ref is not None else None,
+            "reference_kind": ref.kind if ref is not None else None,
+            "saving_amount": pricing.format_money(pricing.display_saving(self.saving)) if has_saving else None,
+            "saving_share": pricing.format_money(pricing.saving_share(self.saving, ref.amount)) if has_saving and ref else None,
             "shop": c.shop,
+            "posted_at": c.posted_at.isoformat() if c.posted_at else None,
+            "link": c.source.get("url"),
             "found_on": c.found_on.isoformat(),
             "ends_on": c.ends_on.isoformat() if c.ends_on else None,
             "expires_at": c.expires_at.isoformat(),
@@ -145,11 +155,20 @@ class Picked:
     report: tuple[ReportLine, ...]
 
 
-def _time_part(ends_on: date | None, today: date) -> Decimal:
-    if ends_on is None:
-        return Decimal(0)
-    days = (ends_on - today).days
-    return Decimal(1) if days <= 3 else Decimal("0.5") if days <= 7 else Decimal(0)
+def _time_part(ends_on: date | None, today: date, posted_at: datetime | None = None) -> Decimal:
+    """Ends soon (within 3 days 1, within 7 days 0.5); for an item without an end date, posted
+    recently (today or yesterday 1, within 3 days 0.5). Otherwise 0."""
+    if ends_on is not None:
+        days = (ends_on - today).days
+        return Decimal(1) if days <= 3 else Decimal("0.5") if days <= 7 else Decimal(0)
+    if posted_at is not None:
+        age = (today - posted_at.date()).days
+        return Decimal(1) if age <= 1 else Decimal("0.5") if age <= 3 else Decimal(0)
+    return Decimal(0)
+
+
+def _posted(c: Candidate) -> float:
+    return c.posted_at.timestamp() if c.posted_at else 0.0
 
 
 def _gate(c: Candidate, rules: TrendRules, today: date) -> str | None:
@@ -160,13 +179,14 @@ def _gate(c: Candidate, rules: TrendRules, today: date) -> str | None:
         return "currency"
     if not c.available:
         return "out_of_stock"
-    if c.reference is None:
-        return "no_reference_price"
+    if c.reference is None and not (c.live and c.hot):
+        return "no_reference_price"  # a hot live deal without one is kept, scored on time and featured
     if c.ends_on is not None and c.ends_on < today:
         return "ended"
-    saving = pricing.saving_against(c.reference.amount, c.amount)
-    if not pricing.is_real_saving(saving, c.reference.amount, rules.min_saving_amount, rules.min_saving_share):
-        return "small_saving"
+    if c.reference is not None:
+        saving = pricing.saving_against(c.reference.amount, c.amount)
+        if not pricing.is_real_saving(saving, c.reference.amount, rules.min_saving_amount, rules.min_saving_share):
+            return "small_saving"
     if c.live and c.kind == "offer":
         if c.household_category not in rules.household_categories:
             return "category"
@@ -195,11 +215,11 @@ def _same(a: Candidate, b: Candidate) -> bool:
 
 
 def _card(c: Candidate, rules: TrendRules, today: date) -> TrendCard:
-    assert c.reference is not None  # the gate dropped candidates without one
-    saving = pricing.saving_against(c.reference.amount, c.amount)
+    ref = c.reference  # None only for a hot live deal (the gate dropped the others)
+    saving = pricing.saving_against(ref.amount, c.amount) if ref is not None else Decimal(0)
     parts = {
-        "saving": pricing.saving_part(saving, c.reference.amount, rules.thresholds),
-        "time": _time_part(c.ends_on, today),
+        "saving": pricing.saving_part(saving, ref.amount, rules.thresholds) if ref is not None else Decimal(0),
+        "time": _time_part(c.ends_on, today, c.posted_at if c.hot else None),
         "featured": Decimal(1) if c.featured else Decimal(0),
     }
     total = c.trust * (
@@ -213,7 +233,8 @@ def _card(c: Candidate, rules: TrendRules, today: date) -> TrendCard:
         "trust": pricing.format_money(c.trust),
     }
     reasons: list[dict[str, str]] = [
-        {"kind": "saving", "amount": pricing.format_money(pricing.display_saving(saving)), "against": c.reference.kind},
+        *([{"kind": "saving", "amount": pricing.format_money(pricing.display_saving(saving)), "against": ref.kind}]
+          if ref is not None else []),
         *c.reasons,
     ]
     if c.ends_on is not None:
@@ -245,7 +266,7 @@ def pick(candidates: Sequence[Candidate], rules: TrendRules, today: date) -> Pic
         for card in [k for k in cards if k.sample]:
             result[card.id] = "sample_hidden_by_live"
         cards = [k for k in cards if not k.sample]
-    cards.sort(key=lambda k: (-k.total, -k.saving, k.candidate.title))
+    cards.sort(key=lambda k: (-k.total, -k.saving, -_posted(k.candidate), k.candidate.title))
     shown: list[TrendCard] = []
     per_category: dict[str, int] = {}
     for card in cards:

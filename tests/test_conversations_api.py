@@ -68,6 +68,8 @@ def test_a_deal_turn_lists_the_conversation_with_its_last_result(tmp_path: Path)
         "currency": "EUR",
         "shop": "AudioHub",
         "found_on": "2026-11-20",
+        "reference_amount": "289.99",  # copied from the deal card: the next shop's total
+        "saving_amount": "21.00",
     }
 
 

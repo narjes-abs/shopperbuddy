@@ -36,7 +36,8 @@ def make_candidate(
     source: TrendSource, *, key: str, title: str, category: str, shop: str, link: str, now: datetime,
     today: date, price: Decimal, currency: str, reference: Decimal | None, delivery: Decimal | None,
     available: bool, end: datetime | None, code: str | None, summary: str | None, blocked: bool,
-    trust: Decimal, featured: bool,
+    trust: Decimal, featured: bool, posted_at: datetime | None = None, reference_kind: str = "list_price",
+    hot: bool = False,
 ) -> Candidate:
     """A live offer candidate. With a known delivery cost the amount is a total cost (the reference
     gets the same delivery, so the saving is unchanged); otherwise it is the offer price."""
@@ -57,7 +58,7 @@ def make_candidate(
         shop=shop,
         found_on=today,
         expires_at=min(end, now + LIFETIME) if end else now + LIFETIME,
-        reference=None if reference is None else Reference(reference, "list_price"),
+        reference=None if reference is None else Reference(reference, reference_kind),
         trust=trust,
         featured=featured,
         live=True,
@@ -68,6 +69,8 @@ def make_candidate(
         product_code=code,
         ends_on=end.date() if end else None,
         summary=summary,
+        posted_at=posted_at,
+        hot=hot,
         picture=dict(LIVE_PICTURE),
         target={"kind": "trend", "id": card_id},
         source={"id": source.id, "name": shop, "url": link or None, "fetched_at": now.isoformat()},

@@ -73,7 +73,9 @@ def test_unconfirmed_stacking_adds_warn_chip() -> None:
 
 
 def test_next_best_line_and_none_without_runner_up() -> None:
-    assert "Next best: TechMarkt €289.99, arrives Thu." in next_best_html(deal())
+    html = next_best_html(deal())
+    assert "Next best: TechMarkt" in html and "€289.99</span></span>, arrives Thu." in html
+    assert "<s " not in html  # the runner-up has no reference of its own
     card = deal()
     card["runner_up"] = None
     assert next_best_html(card) == ""
@@ -160,3 +162,30 @@ def test_cached_deal_says_when_it_was_found(cached_at: str, line: str) -> None:
 def test_fresh_deal_does_not_say_found() -> None:
     assert "Found " not in deal_card_html({**deal(), "cached": False}, NOW)
     assert "Found " not in deal_card_html(deal(), NOW)
+
+
+# --- swarm D fixes: a new page opens at its top; compare choices are full-width cards -----------------
+
+
+def test_each_page_has_its_own_scroll_key() -> None:
+    from app import scroll_script, view_key
+
+    product = view_key("product", {"p": "sony", "c": "c1"})
+    assert product != view_key("chat", {"c": "c1"})
+    assert product != view_key("product", {"p": "bose", "c": "c1"})
+    assert view_key("home", {}) == view_key("home", {})
+    assert "scrollTo(0, 0)" in scroll_script(product, to_end=False)
+    assert "m.scrollHeight" in scroll_script("chat|c=c1", to_end=True)
+
+
+def test_compare_choices_are_row_tiles_with_the_whole_title() -> None:
+    from cards_view import compare_tile_html
+
+    item = {
+        "product": {"name": "Sony WH-1000XM5", "icon": "🎧", "tint": 1},
+        "best_fit": False, "over_budget": False, "chips": ["30 h battery"], "reason": "Best noise cancelling in this list",
+        "total_cost": "268.99", "shop": "AudioHub", "deal": {"best": {"found_on": "2026-11-20"}},
+    }
+    html = compare_tile_html(item, "EUR")
+    assert "sb-tile sb-tile--row" in html
+    assert "Sony WH-1000XM5" in html and "Best noise cancelling in this list" in html

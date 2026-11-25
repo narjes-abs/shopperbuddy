@@ -35,6 +35,7 @@
   --sb-size-compact-text: clamp(12px, 3.1vw, 13px);
   --sb-size-pad-compact: calc(0.75 * var(--sb-space-xs)) var(--sb-space-sm);
   --sb-size-mascot: clamp(56px, min(18vw, 10dvh), 120px);
+  --sb-size-thumb-row: clamp(48px, 14vw, 64px);
   --sb-mascot-body: #a8ecbf;
   --sb-mascot-ear: #7fd89c;
   --sb-mascot-ear-in: #c9f5d6;
@@ -218,6 +219,33 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
 }
 .sb-meta { font-size: 12px; color: var(--sb-muted); }
 
+/* One price row everywhere (price_view.py): the reference struck in muted grey, an arrow, the price
+   bold in the saving colour, then the saving chip. Sizes follow the parent (.sb-total sets them). */
+.sb-price {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.25em;
+  row-gap: var(--sb-space-xs);
+  font-variant-numeric: tabular-nums;
+}
+.sb-price__now { color: var(--sb-saving); font-weight: 700; }
+.sb-card .sb-price { justify-content: center; }
+/* Green marks the price to take; the runner-up's price stays in the text colour. */
+.sb-next .sb-price__now { color: var(--sb-fg); }
+.sb-price__was, .sb-price__arrow { font-size: 0.55em; font-weight: 400; color: var(--sb-muted); }
+.sb-price__was { text-decoration-thickness: 1px; }
+.sb-price__save {
+  align-self: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  padding: var(--sb-size-pad-compact);
+  border-radius: var(--sb-radius-round);
+  color: var(--sb-saving);
+  background: color-mix(in srgb, var(--sb-saving) 14%, transparent);
+}
+
 .sb-chip {
   display: inline-block;
   font-size: 11px;
@@ -281,6 +309,16 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   padding: 2px 8px;
 }
 .sb-tile .sb-meta { font-size: 11px; line-height: 1.3; }
+/* The row tile (chat compare): picture left, everything else in one column at full width; nothing is
+   clamped, so titles and reasons show whole on a phone. */
+.sb-tile--row { grid-template-columns: var(--sb-size-thumb-row) minmax(0, 1fr); column-gap: var(--sb-space-sm); }
+.sb-tile--row > :not(.sb-thumb, .sb-best) { grid-column: 2; }
+.sb-tile--row .sb-thumb { grid-row: 1 / span 6; align-self: start; height: var(--sb-size-thumb-row); font-size: 24px; }
+.sb-tile--row .sb-pc-title { display: block; min-height: 0; }
+.sb-tile--row .sb-pc-chips { min-height: 0; }
+.sb-tile--row .sb-note { white-space: normal; }
+.sb-tile--row .sb-pc-amount { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; column-gap: var(--sb-space-xs); min-height: 0; }
+.sb-tile--row .sb-pc-chips + .sb-pc-amount { margin-top: 0; }
 .sb-pc-chips { display: flex; flex-wrap: wrap; gap: 4px; min-height: 24px; align-content: flex-start; }
 .sb-note {
   font-size: 12px;

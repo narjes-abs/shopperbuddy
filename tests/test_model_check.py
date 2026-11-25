@@ -159,8 +159,26 @@ def test_main_without_key_prints_fail_no_key_and_makes_no_call(
     for key in (None, ""):
         model = ScriptedChatModel(script=["ok", tool_call("ping", {})])
         code = main([], settings=settings(key), model=model)
-        assert (code, capsys.readouterr().out) == (1, "FAIL: no_key\n")
+        assert (code, capsys.readouterr().out) == (
+            1,
+            "FAIL: no_key (no OPENROUTER_API_KEY set and no `claude` CLI on the PATH)\n",
+        )
         assert model.cursor == 0
+
+
+def test_main_with_cli_start_but_no_claude_on_path_says_why(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    from shopperbuddy.config import ModelChoice
+
+    monkeypatch.setattr("shopperbuddy.model_check.shutil.which", lambda name: None)
+    cli = replace(
+        settings(None), model_choices=(ModelChoice("sonnet", "Claude CLI", "claude_cli"),), model_start="sonnet"
+    )
+    assert main([], settings=cli) == 1
+    assert "no OPENROUTER_API_KEY set" in capsys.readouterr().out
 
 
 def test_main_checks_the_cli_start_choice_without_a_key(capsys: pytest.CaptureFixture[str]) -> None:

@@ -271,6 +271,13 @@ def saving_against(reference: Decimal, price: Decimal) -> Decimal:
     return reference - price
 
 
+def saving_share(saving: Decimal, reference: Decimal) -> Decimal:
+    """The saving as a share of `reference`, rounded down to 2 places (0.47 is 47 %); 0 without a reference."""
+    if saving <= 0 or reference <= 0:
+        return Decimal(0)
+    return (saving / reference).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+
+
 def total_cost(price: Decimal, delivery: Decimal) -> Decimal:
     """An offer's price with its known delivery cost added."""
     return price + delivery

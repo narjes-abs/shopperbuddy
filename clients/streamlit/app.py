@@ -6,6 +6,7 @@ import json
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
+from collections.abc import Mapping
 from typing import Any
 from uuid import uuid4
 
@@ -96,6 +97,29 @@ def render_chips(client: ApiClient) -> None:
         st.html(prefill_script(prefill["text"]), unsafe_allow_javascript=True)
 
 
+VIEW_IDS = ("p", "t", "c")  # the query params that make a page a different page of the same view
+
+
+def view_key(view: str, params: Mapping[str, str]) -> str:
+    """Which page this is: the view plus the product, trend or conversation it shows."""
+    return "|".join([view, *(f"{k}={params.get(k, '')}" for k in VIEW_IDS)])
+
+
+def scroll_script(key: str, to_end: bool) -> str:
+    """Open a new page at its top (a chat at its newest message); a rerun of the same page keeps its scroll.
+
+    `.stMain` is the one page scroller and keeps its offset across reruns, so without this a page opened
+    from a long chat starts where the chat was scrolled to."""
+    target = "m.scrollHeight" if to_end else "0"
+    return (
+        "<script>(() => { const key = " + json.dumps(key) + ";"
+        " if (window.sbPageKey === key) return; window.sbPageKey = key;"
+        " for (const ms of [0, 300, 900, 1800]) setTimeout(() => {"
+        " const m = document.querySelector('.stMain'); if (window.sbPageKey === key) m?.scrollTo(0, " + target + "); }, ms);"
+        " })()</script>"
+    )
+
+
 def prefill_script(text: str) -> str:
     """Write `text` into Streamlit's chat input as if typed (React reads the native setter plus an input event),
     then put the cursor at its end."""
@@ -164,12 +188,6 @@ def render_home(client: ApiClient, name: str | None) -> None:
                 unsafe_allow_html=True,
                 width="content",
             )
-        # The page opens at the top, so Buddy's head is never scrolled out of sight.
-        st.html(
-            "<script>for (const ms of [0, 300, 900, 1800])"
-            " setTimeout(() => document.querySelector('.stMain')?.scrollTo(0, 0), ms)</script>",
-            unsafe_allow_javascript=True,
-        )
         promise = "" if recent else f"<p>{PROMISE}</p>"
         st.markdown(
             f'<div class="sb-home">{greeting_html(name)}'
@@ -322,6 +340,7 @@ def main() -> None:
 
     loading.empty()
     view = route(params, bool(history), bool(profile["onboarding_seen"]))
+    st.html(scroll_script(view_key(view, params), to_end=view == "chat"), unsafe_allow_javascript=True)
     if view == "onboarding":
         render_onboarding(client, [b["name"] for b in profile["available_benefits"]])
         st.stop()
@@ -387,12 +406,6 @@ def main() -> None:
         about = {"kind": asked.get("kind", "product"), "id": asked["id"], "name": asked["name"]}  # not stored yet
     if view == "chat":
         render_header(client, model_kind, header_state)
-        if not pending:  # an opened conversation shows its newest messages above the ask bar
-            st.html(
-                "<script>for (const ms of [0, 300, 900])"
-                " setTimeout(() => { const m = document.querySelector('.stMain'); m?.scrollTo(0, m.scrollHeight); }, ms)</script>",
-                unsafe_allow_javascript=True,
-            )
         if about is not None:
             render_about(about, conversation_id)
     clicked = None

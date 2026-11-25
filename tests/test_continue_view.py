@@ -87,7 +87,7 @@ def test_home_continues_a_finished_conversation(
     assert "Continue" in text
     row = next(b for b in at.button if b.key == "continue-done1")
     assert SONY in row.label
-    assert "€268.99 at AudioHub · price from 20 Nov" in row.label
+    assert ":gray[~~€289.99~~] → **:green[€268.99]** at AudioHub · price from 20 Nov" in row.label
     row.click().run()
     assert not at.exception
     assert at.query_params["c"] == "done1"

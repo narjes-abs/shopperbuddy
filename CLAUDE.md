@@ -24,7 +24,7 @@ After every skill run, append one row to `docs/skill-history.md` (skill, what it
 
 ### Issue tracker
 
-GitHub issues on `origin` (new tickets). The 13 MVP tickets are still local files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+GitHub issues on `origin` (new tickets). The 20 MVP tickets and 28 UX tickets are local files under `.scratch/<feature>/issues/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

@@ -60,6 +60,8 @@ def chips_html(chips: list[str], warn: list[str] | None = None) -> str:
 
 def deal_card_html(card: dict[str, Any], now: datetime | None = None) -> str:
     """The deal card. `now` is only for a cached deal's "Found ... ago" line (default: the clock)."""
+    from price_view import deal_price, price_html  # price_view imports this module
+
     best = card["best"]
     warn = ["Stacking not confirmed"] if card["unconfirmed_stacking"] else []
     sample = " · sample data" if card.get("sample") else ""
@@ -71,7 +73,7 @@ def deal_card_html(card: dict[str, Any], now: datetime | None = None) -> str:
     return (
         '<div class="sb-card">'
         f'<div class="sb-card__label">Total cost · {escape(card["product"]["name"])}</div>'
-        f'<div class="sb-total">{escape(money(best["total_cost"], card["currency"]))}</div>'
+        f'<div class="sb-total">{price_html(deal_price(card))}</div>'
         f'<div class="sb-meta">{escape(best["shop"])} · arrives {weekday(best["arrives_on"])}'
         f" · price from {day_month(best['found_on'])}{sample}</div>"
         f"{found}"
@@ -85,9 +87,11 @@ def next_best_html(card: dict[str, Any]) -> str:
     runner = card["runner_up"]
     if not runner:
         return ""
-    total = money(runner["total_cost"], card["currency"])
+    from price_view import Price, price_html  # price_view imports this module
+
+    total = price_html(Price(runner["total_cost"], card["currency"]))
     return (
-        f'<div class="sb-next">Next best: {escape(runner["shop"])} {escape(total)}, '
+        f'<div class="sb-next">Next best: {escape(runner["shop"])} {total}, '
         f"arrives {weekday(runner['arrives_on'])}.</div>"
     )
 
@@ -95,7 +99,7 @@ def next_best_html(card: dict[str, Any]) -> str:
 def compare_tile_html(item: dict[str, Any], currency: str) -> str:
     from product_card import from_compare_item, product_card_html  # product_card imports this module
 
-    return product_card_html(from_compare_item(item, currency))
+    return product_card_html(from_compare_item(item, currency), row=True)
 
 
 def _safe_url(url: str) -> bool:
@@ -122,19 +126,18 @@ def render_deal(card: dict[str, Any], key: str) -> None:
 
 
 def render_compare(card: dict[str, Any], key: str, active: bool = False) -> None:
-    """Two tiles a row; a tap opens the product page. On the newest list each tile has "This one", which
-    hands the product to a deal search (pick.py)."""
+    """One full-width card per choice, so a phone shows whole titles and reasons; a tap opens the product
+    page. On the newest list each card holds "This one", which hands the product to a deal search (pick.py)."""
     import pick  # late: keeps this module free of page state
 
-    items = card["items"]
-    for start in range(0, len(items), 2):
-        for offset, (column, item) in enumerate(zip(st.columns(2), items[start : start + 2])):
-            column.markdown(compare_tile_html(item, card["currency"]), unsafe_allow_html=True)
-            if tile_tap(column, item["product"]["name"], f"{key}-{start + offset}"):
-                open_product(item["product"]["id"])
-            if active and column.button("This one", key=f"pick-{key}-{start + offset}", width="stretch"):
-                pick.pick(st.query_params.get("c", ""), item["product"])
-                st.rerun()
+    for index, item in enumerate(card["items"]):
+        box = st.container(key=f"cmp-{key}-{index}")
+        box.markdown(compare_tile_html(item, card["currency"]), unsafe_allow_html=True)
+        if tile_tap(box, item["product"]["name"], f"{key}-{index}"):
+            open_product(item["product"]["id"])
+        if active and box.button("This one", key=f"pick-{key}-{index}", width="stretch"):
+            pick.pick(st.query_params.get("c", ""), item["product"])
+            st.rerun()
 
 
 def render_question(card: dict[str, Any], key: str, active: bool) -> dict[str, Any] | None:

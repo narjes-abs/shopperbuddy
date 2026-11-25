@@ -8,6 +8,7 @@ An exception's message is never kept: it may echo the key.
 from __future__ import annotations
 
 import asyncio
+import shutil
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
@@ -91,13 +92,16 @@ def main(
 ) -> int:
     """Print one line per probe and PASS or FAIL: <reason>. Exit 0 on pass, 1 on fail.
 
-    Checks the `[model] start` choice when that is the Claude CLI, else the OpenRouter model.
+    Checks the `[model] start` choice when that is the Claude CLI and `claude` is installed,
+    else the OpenRouter model.
     """
     settings = settings or load_settings()
     start = settings.start_choice
     cli = start if start is not None and start.backend == "claude_cli" else None
+    if cli is not None and model is None and not shutil.which("claude"):
+        cli = None  # the API falls back the same way when `claude` is not installed
     if cli is None and not settings.model_api_key:
-        print("FAIL: no_key")
+        print("FAIL: no_key (no OPENROUTER_API_KEY set and no `claude` CLI on the PATH)")
         return 1
     if model is None:
         model = (

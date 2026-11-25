@@ -119,7 +119,10 @@ weight_featured = "0.15"
 floor = "0.30"                # cards scoring below this are never shown
 max_cards = 6
 max_per_category = 2
-household_categories = ["groceries", "energy", "internet", "mobile", "home", "electronics"]
+# Live deals outside these categories are dropped ("category"); mydealz categories are mapped in
+# trend_feeds.PEPPER_CATEGORIES.
+household_categories = ["groceries", "energy", "internet", "mobile", "home", "electronics",
+                        "fashion", "sport", "family", "drugstore", "services"]
 
 # How trend sets are refreshed: "background" (a timer in the API, every refresh_hours, 6 to 12),
 # "manual" (only `uv run python -m shopperbuddy.trends refresh`) or "off". Default in code: off.

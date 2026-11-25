@@ -6,7 +6,7 @@ Source of truth for the task: `135.md` (the Sprint 3 project brief). If this fil
 
 ## 1. Goal
 
-Design and build an app with an AI agent on the backend that solves a real problem for real users. The domain, tools and architecture are my choice. The project is graded in a live review with a mentor, so I must be able to explain every design choice.
+Design and build an app with an AI agent on the backend that solves a real problem for real users. The domain, tools and architecture are my choice. The project is graded on the repo and a live review, so every design choice must be explainable.
 
 - Estimated effort: 18 hours.
 - Intended editor: VS Code.
@@ -135,9 +135,9 @@ Decided in the `/grill-with-docs` session. Every row comes from `135.md` (requir
 | 1 | Purpose | Shopper assistant that helps decide what to buy and where to buy it cheapest (section 2) |
 | 2 | Target users | Everyday online shoppers |
 | 3 | Core features | Discovery with default and dynamic metrics; Deal search over offers, deals and shop benefits; minimal results with a "How?" button that shows the steps and calculation; a shopper-set **assumption level** slider for how readily the agent trusts what it inferred (a later correction can move a memory to a different scope) |
-| 4 | UI framework | Streamlit as the first client of an HTTP API; Flutter, React Native, native iOS or Tauri can replace it later (see `docs/adr/0001-api-first-agent-backend.md`). Mentor suggested Rust + Tauri: not pursued for this project (decided not to ask the mentor); Tauri stays a possible later client. |
+| 4 | UI framework | Streamlit as the first client of an HTTP API; Flutter, React Native, native iOS or Tauri can replace it later (see `docs/adr/0001-api-first-agent-backend.md`). Tauri stays a possible later client. |
 | 5 | Language and libraries | Python, LangChain + LangGraph, FastAPI backend; models through OpenRouter with the OpenAI-compatible client; Sprint 3 topics first, older Sprint 2 material only where Sprint 3 has nothing new |
-| 6 | Tools (function calls) | 11 small single-purpose tools, each switchable in the config file: `search_products`, `get_product`, `get_offers`, `get_price_history`, `get_deals`, `get_shop_benefits`, `compute_total_cost` (plain code), `get_cached_deal`, `save_deal`, `recall`, `remember` (the last two take scope and confidence). |
+| 6 | Tools (function calls) | 15 small single-purpose tools, each switchable in `[tools]` in the config file: `search_products`, `get_product`, `get_offers`, `get_price_history`, `get_deals`, `get_shop_benefits`, `get_trend`, `deal_search`, `compute_total_cost` (plain code), `get_cached_deal`, `save_deal`, `recall`, `remember`, `move_memory`, `update_setting` (`recall` and `remember` take scope and confidence). |
 | 7 | Agent type | A router sends each request to a goal-based ReAct agent (Discovery or Deal search); memory lets the agent improve over time |
 | 8 | Error handling and edge cases | Never invent a product or price; show the date on every price; say plainly when nothing matches or data is stale; stop politely when a tool fails; test no match, stale price, tool failure, clashing coupons |
 | 9 | Security | Middleware for input validation, PII redaction, untrusted catalog text, read-only product tools, scoped memory writes, iteration limit; no login anywhere; API keys only in `.env` |
@@ -178,10 +178,10 @@ Purchasing or checkout, multiple shoppers or login, multiple currencies (one cur
 - Static sources the shopper or developer names later: read each one the simplest way that works (official API or feed first, then a plain download, then Crawl4AI, then Bright Data only if blocked).
 - Public pages only, no logins; respect each site's terms and robots.txt.
 
-### Still open (settle in the spec)
+### Settled in the spec and code
 
-- Exact default metrics list.
-- Country and currency source: browser locale first (no outside service), IP lookup later.
-- Default model name in the config file.
-- Slider default value and exactly how a correction re-scopes a memory.
-- Decided: `graphify-out/` is local only (in `.gitignore`); rebuild it with `/graphify` in a fresh clone.
+- Default metrics list: `[discovery.default_metrics]` in `config/shopperbuddy.toml`.
+- Country and currency: inferred from the browser locale, no outside service (IP lookup stays later).
+- Default model name: `[model] name` in `config/shopperbuddy.toml`.
+- Slider default and how a correction re-scopes a memory: `.scratch/shopperbuddy-mvp/spec.md` and `GLOSSARY.md`.
+- `graphify-out/` is local only (in `.gitignore`); rebuild it with `/graphify` in a fresh clone.

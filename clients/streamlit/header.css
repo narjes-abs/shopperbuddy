@@ -316,6 +316,23 @@
 [data-testid="stColumn"]:has([class*="st-key-tile-"] button:hover) .sb-tile { border-color: var(--sb-accent); }
 [data-testid="stColumn"]:has([class*="st-key-tile-"] button:focus-visible) .sb-tile { outline: 2px solid var(--sb-accent); outline-offset: 2px; }
 
+/* Chat compare: each choice is one card (the keyed box) holding the row tile and "This one", so the button
+   sits inside the border. The tile's own frame moves to the box; the tap target covers the box, the button
+   sits above it. */
+[class*="st-key-cmp-"] {
+  position: relative;
+  gap: var(--sb-space-sm);
+  padding: var(--sb-space-sm);
+  background: var(--sb-surface);
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-radius-card);
+}
+[class*="st-key-cmp-"]:has(.sb-tile--best) { border-color: var(--sb-accent); box-shadow: 0 0 0 1px var(--sb-accent); }
+[class*="st-key-cmp-"] .sb-tile { padding: 0; border: 0; box-shadow: none; background: none; }
+[class*="st-key-cmp-"] [class*="st-key-pick-"] { position: relative; z-index: 2; }
+[class*="st-key-cmp-"]:has([class*="st-key-tile-"] button:hover) { border-color: var(--sb-accent); }
+[class*="st-key-cmp-"]:has([class*="st-key-tile-"] button:focus-visible) { outline: 2px solid var(--sb-accent); outline-offset: 2px; }
+
 /* Loading screen: Buddy thinking and one line, centred, while the first page data loads. */
 .sb-loading {
   display: flex;

@@ -38,7 +38,7 @@ def last_result_of(card: dict[str, Any]) -> dict[str, str] | None:
     """
     if card.get("type") == "deal":
         best = card["best"]
-        return {
+        result = {
             "type": "deal",
             "product_name": card["product"]["name"],
             "total_cost": best["total_cost"],
@@ -46,6 +46,10 @@ def last_result_of(card: dict[str, Any]) -> dict[str, str] | None:
             "shop": best["shop"],
             "found_on": best["found_on"],
         }
+        others = card.get("others") or []
+        if others and card.get("saving") not in (None, "0.00"):  # the deal card's own reference
+            result |= {"reference_amount": others[0]["total_cost"], "saving_amount": card["saving"]}
+        return result
     if card.get("type") == "compare":
         item = next((i for i in card["items"] if i["best_fit"]), None)
         if item is None:

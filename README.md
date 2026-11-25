@@ -32,6 +32,8 @@ The API picks the **runner** (the model that drives the agent) at start:
 2. OpenRouter, when `OPENROUTER_API_KEY` is set in `.env`.
 3. The **Demo model** otherwise. It routes to the same tools by fixed keyword rules, so the whole flow works on the **Sample catalog** (invented prices, labelled "Sample data").
 
+To force the Demo model on a machine that has `claude`, comment out the `start` line under `[model]` in `config/shopperbuddy.toml` and leave `OPENROUTER_API_KEY` empty. You can also pick **Demo** in Settings while the app runs (next paragraph). Example conversations below are labelled "Demo model".
+
 To switch the runner while the app runs, keep `[developer] panel = true` (shipped on). Then open **Settings**, pick a runner under **Model (developer)** and tap **Check and switch**. The switch happens only after the **Model check** passes, and it lasts until the API restarts ([ADR 0004](docs/adr/0004-model-backends-and-the-switch.md)).
 
 The shipped config also refreshes **Trend cards** from one live feed (mydealz RSS) at start and every 8 hours. To stay offline, set `refresh = "manual"` under `[trends]`.
@@ -79,6 +81,13 @@ The agent works only through tools (LangChain `@tool` functions in `src/shopperb
 | both | `recall`, `remember`, `move_memory` | Read and save facts about the shopper at profile, category or product scope |
 | both | `update_setting` | Change or suggest a Settings value (undo is in the change log) |
 
+One turn is a LangGraph loop (`build_graph` in `src/shopperbuddy/agent.py`):
+
+1. Each `@tool` function's name, docstring and typed arguments become a JSON schema, bound to the model with `bind_tools`.
+2. The model answers with an `AIMessage` whose `tool_calls` name a tool and its arguments. It never runs code itself.
+3. LangGraph's `ToolNode` runs those calls and adds each result to the conversation as a `ToolMessage`.
+4. `tools_condition` checks the newest message: more `tool_calls` go back to `tools`, plain text ends the turn. The loop also ends early when the Turn budget is used up.
+
 Each call passes one wrapper in `agent.py`: it charges the call to the **Turn budget**, runs the security guard on the result, and streams it to the client. `remember` with low confidence pauses the run with a quick question (a LangGraph `interrupt`) and resumes on `POST /conversations/{id}/answer`. Any tool can be switched off in `[tools]` in `config/shopperbuddy.toml`. The Demo runner calls the same tools with fixed keyword rules, so tests and the demo need no model key.
 
 ## How a Deal search works
@@ -96,6 +105,10 @@ The sample catalog is the only source for both stages today. A general web looku
 **Progress stream.** `POST /conversations/{id}/messages?progress=true` streams `status`, `partial_result`, `setting_changed`, `setting_suggested`, `token`, `budget_hit` and then one `final` or `error` event. The contract is in [`docs/progress-stream.md`](docs/progress-stream.md). Without the flag the route sends the plain stream of [ADR 0003](docs/adr/0003-sse-stream-format.md).
 
 **Conversation state.** A SQLite checkpointer keeps each conversation. A follow-up that names no new product or need keeps the conversation's goal. If the server stopped during a turn, the next message resumes the lost request. Each turn ends with an **outcome** (`found`, `none`, `question`, `clarify`, `failed` or `interrupted`), and the client picks the mascot from it, never from reply text.
+
+## Tracing (LangSmith)
+
+Tracing is off until `LANGSMITH_API_KEY` is set in `.env` (see `.env.example`). With it, each chat turn sends a trace to the LangSmith project `shopperbuddy`: the graph nodes (the router and its goal), every tool call with its arguments and result, and the model calls. Emails, phone numbers and key-like tokens are redacted before anything leaves the machine, and run metadata is not sent (`src/shopperbuddy/tracing.py`). Open [smith.langchain.com](https://smith.langchain.com), choose the project `shopperbuddy`, and open a run to see the steps. Without a key nothing is sent.
 
 ## Page data cache
 
@@ -130,7 +143,7 @@ Developer settings live in `config/shopperbuddy.toml`. To use another file, set 
 | `SHOPPERBUDDY_LIVE=1` | Run the opt-in live-model tests |
 | `API_PORT`, `UI_PORT`, `SHOPPERBUDDY_API_URL` | Ports for `scripts/dev.sh`, and the API address the client calls |
 
-To check a model before you rely on it, run `uv run python -m shopperbuddy.model_check`. It makes two small calls (a text reply, then a tool call) and prints `PASS` or `FAIL: <reason>`.
+To check a model before you rely on it, run `uv run python -m shopperbuddy.model_check`. It makes two small calls (a text reply, then a tool call) and prints `PASS` or `FAIL: <reason>` (for example `FAIL: no_key (no OPENROUTER_API_KEY set ...)`).
 
 ## API
 
@@ -177,9 +190,10 @@ UI colours come from `design/tokens.json`. To regenerate the theme files after y
 
 | File | What it holds |
 |---|---|
-| [`intent.md`](intent.md) | What is being built, requirements, grading, open decisions |
+| [`intent.md`](intent.md) | What is being built, requirements, grading, decisions |
 | [`135.md`](135.md) | The source brief. It wins on conflict. |
 | [`GLOSSARY.md`](GLOSSARY.md) | Domain terms used in code, tests and this README |
+| [`.scratch/`](.scratch/) | The specs (`shopperbuddy-mvp/`, `shopperbuddy-ux/`) and the ticket history, one file per ticket |
 | [`docs/adr/`](docs/adr/) | Decisions: API-first backend, price math in code, SSE format, model backends, live trend sources |
 | [`docs/progress-stream.md`](docs/progress-stream.md) | The progress stream contract and the turn budget |
 | [`docs/reflection.md`](docs/reflection.md) | Known limits and next improvements |

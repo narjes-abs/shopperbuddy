@@ -1,7 +1,8 @@
 """The product card: one drawing of a product with one amount, wherever it shows (seam 4, pure).
 
 Catalog text is untrusted: every string goes through `html.escape`. The card has no field for
-stars, review counts, crossed-out prices, percents or countdowns, so it cannot draw them.
+stars, review counts, percents or countdowns, so it cannot draw them. A price is struck only
+against a reference the card data carries (`price_view`).
 """
 
 from __future__ import annotations
@@ -10,7 +11,10 @@ from dataclasses import dataclass
 from html import escape
 from typing import Any
 
+from datetime import UTC, datetime
+
 from cards_view import day_month, money, weekday
+from price_view import Price, posted_ago, price_html
 
 MAX_CHIPS = 2
 AMOUNT_LABELS = {
@@ -33,8 +37,11 @@ class ProductCardView:
     amount_label: str  # "total_cost" or "offer_price"
     currency: str
     shop: str
-    found_on: str  # ISO date
+    found_on: str | None  # ISO date
     sample: bool
+    reference: str | None = None  # a reference price from the data; None draws no struck price
+    saving: str | None = None
+    posted_at: str | None = None  # ISO time a deal site posted it; shown as "2 days ago"
 
 
 def _chips(view: ProductCardView) -> str:
@@ -45,24 +52,36 @@ def _chips(view: ProductCardView) -> str:
     )
 
 
-def product_card_html(view: ProductCardView) -> str:
+def _meta(view: ProductCardView, now: datetime | None) -> str:
+    """Shop, then when: the posting time when the source gave one, else the price date."""
+    parts = [escape(view.shop)]
+    if view.posted_at:
+        parts.append(posted_ago(now or datetime.now(UTC), datetime.fromisoformat(view.posted_at)))
+    elif view.found_on:
+        parts.append(f"price from {day_month(view.found_on)}")
+    if view.sample:
+        parts.append("sample data")
+    return " · ".join(parts)
+
+
+def product_card_html(view: ProductCardView, now: datetime | None = None, row: bool = False) -> str:
+    """A tile (two across, Worth a look) or, with `row`, a full-width row: picture left, full title (chat compare)."""
     badge = f'<span class="sb-best">{escape(view.badge)}</span>' if view.badge else ""
     icon = escape(str(view.picture.get("icon", "")))
     tint = int(view.picture.get("tint", 0))
     note = f'<div class="sb-note">{escape(view.note)}</div>' if view.note else ""
     label = AMOUNT_LABELS.get(view.amount_label, "")
-    sample = " · sample data" if view.sample else ""
-    meta = f"{escape(view.shop)} · price from {day_month(view.found_on)}{sample}"
+    price = Price(view.amount, view.currency, view.reference, view.saving)
     return (
-        f'<div class="sb-tile{" sb-tile--best" if view.badge else ""}">'
+        f'<div class="sb-tile{" sb-tile--row" if row else ""}{" sb-tile--best" if view.badge else ""}">'
         f"{badge}"
         f'<div class="sb-thumb sb-thumb--{tint}">{icon}</div>'
         f'<div class="sb-pc-title">{escape(view.title)}</div>'
         f'<div class="sb-pc-chips">{_chips(view)}</div>'
         f"{note}"
-        f'<div class="sb-pc-amount"><span class="sb-total">{escape(money(view.amount, view.currency))}</span>'
+        f'<div class="sb-pc-amount"><span class="sb-total">{price_html(price, chip=False)}</span>'
         f'<span class="sb-pc-label">{escape(label)}</span></div>'
-        f'<div class="sb-meta">{meta}</div>'
+        f'<div class="sb-meta">{_meta(view, now)}</div>'
         "</div>"
     )
 
@@ -127,6 +146,9 @@ def from_trend_card(card: dict[str, Any]) -> ProductCardView:
         amount_label=card["amount_label"],
         currency=card["currency"],
         shop=card["shop"],
-        found_on=card["found_on"],
-        sample=bool(card["sample"]),
+        found_on=card.get("found_on"),
+        sample=bool(card.get("sample")),
+        reference=card.get("reference_amount"),
+        saving=card.get("saving_amount"),
+        posted_at=card.get("posted_at"),
     )

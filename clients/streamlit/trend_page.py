@@ -14,6 +14,7 @@ import streamlit as st
 from api_client import API_DOWN, MAX_TEXT, ApiClient, TrendEnded
 from cards_view import _safe_url, day_month, money, weekday
 from cards_view import md_escape
+from price_view import price_html, trend_price
 from product_card import _SAVING_TEXT, AMOUNT_LABELS
 from product_page import render_back, start_conversation
 
@@ -54,7 +55,7 @@ def facts_html(card: dict[str, Any], compact: bool = False) -> str:
     return (
         f'{"" if compact else head}<div class="sb-card">{head if compact else ""}'
         f'<div class="sb-card__label">{escape(PAGE_LABELS.get(card["amount_label"], ""))}</div>'
-        f'<div class="sb-total">{escape(money(card["amount"], card["currency"]))}</div>'
+        f'<div class="sb-total">{price_html(trend_price(card), chip=False)}</div>'
         f'<div class="sb-meta">{" · ".join(meta)}</div>{saving_html}</div>'
     )
 

@@ -14,6 +14,7 @@ import streamlit as st
 from api_client import API_DOWN, CONVERSATION_ID, MAX_TEXT, ApiClient
 from cards_view import _safe_url, day_month, money, weekday
 from dialogs import breakdown_html
+from price_view import deal_price, price_html
 import mascot
 from mascot import MascotState
 from uuid import uuid4
@@ -99,7 +100,7 @@ def total_html(deal: dict[str, Any]) -> str:
     sample = " · sample data" if deal.get("sample") else ""
     return (
         '<div class="sb-card"><div class="sb-card__label">Total cost</div>'
-        f'<div class="sb-total">{escape(money(best["total_cost"], deal["currency"]))}</div>'
+        f'<div class="sb-total">{price_html(deal_price(deal))}</div>'
         f'<div class="sb-meta">{escape(best["shop"])} · arrives {weekday(best["arrives_on"])}'
         f" · price from {day_month(best['found_on'])}{sample}</div></div>"
     )

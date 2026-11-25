@@ -1,8 +1,11 @@
 """Feed adapter: RSS or Atom items with structured product fields (stdlib XML only).
 
-Numbers come only from the structured fields (`g:price`, `g:sale_price`, `g:shipping`); a title or
-description never gives one. The saving is computed by the pricing module, never here. Feed text
-is data: cleaned, cut, and never placed in a prompt. Fetching happens in a refresh run only.
+Prices come from the structured fields (`g:price`, `g:sale_price`, `g:shipping`, `pepper:merchant`);
+a title never gives one. One narrow exception (ADR 0005, 2026-11-25): a deal feed's old price is read
+by code from its description, only as "<deal price> statt <old price>" or "<deal price> (UVP <old
+price>)" where the deal price equals the structured merchant price and the old price is higher.
+The saving is computed by the pricing module, never here. Feed text is data: cleaned, cut, and
+never placed in a prompt. Fetching happens in a refresh run only.
 """
 from __future__ import annotations
 
@@ -31,6 +34,26 @@ FOLLOWED_TRUST = Decimal("0.8")  # a deal-feed item whose price was read on its 
 FEED_PRICE_FIELDS = ("price", "sale_price", "availability", "sale_price_effective_date", "merchant_price")
 _UNSAFE = re.compile(rb"<!\s*(DOCTYPE|ENTITY)", re.IGNORECASE)
 _MONEY = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([A-Za-z]{3})\s*$")
+_EURO = r"(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\s*(?:€|EUR\b|Euro\b)"
+_WAS_PRICE = (
+    re.compile(_EURO + r"\s*statt\s*(?:UVP\s*|PVG\s*)?(?:von\s*)?" + _EURO, re.IGNORECASE),
+    re.compile(_EURO + r"\s*\(\s*(?:UVP|PVG|statt)\s*:?\s*" + _EURO + r"\s*\)", re.IGNORECASE),
+)
+WAS_PRICE_TEXT = 4000  # characters of the description searched for an old price
+# A deal feed's own category (pepper sites, German) as a household category of `[trends]`.
+PEPPER_CATEGORIES = {
+    "elektronik": "electronics",
+    "lebensmittel & haushalt": "groceries",
+    "home & living": "home",
+    "garten & baumarkt": "home",
+    "telefon- & internet-verträge": "mobile",
+    "gaming": "electronics",
+    "fashion & accessoires": "fashion",
+    "sport & outdoor": "sport",
+    "family & kids": "family",
+    "beauty & gesundheit": "drugstore",
+    "dienstleistungen & verträge": "services",
+}
 
 
 class UnsafeFeed(ValueError):
@@ -71,13 +94,35 @@ def _money(text: str | None) -> tuple[Decimal, str]:
     return amount, found.group(2).upper()
 
 
+def _euro(whole: str, cents: str | None) -> Decimal:
+    return Decimal(whole.replace(".", "") + "." + (cents or "0"))
+
+
 def _merchant_money(fields: dict[str, ElementTree.Element]) -> tuple[Decimal, str]:
     """`<pepper:merchant price="1.249,00€"/>` gives (1249.00, "EUR"); anything else gives (0, "")."""
     element = fields.get("merchant")
     found = re.fullmatch(r"\s*(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{1,2}))?\s*€\s*", "" if element is None else element.get("price", ""))
     if not found:
         return Decimal(0), ""
-    return Decimal(found.group(1).replace(".", "") + "." + (found.group(2) or "0")), "EUR"
+    return _euro(found.group(1), found.group(2)), "EUR"
+
+
+def was_price(description: str | None, price: Decimal) -> Decimal | None:
+    """The old price a deal post names next to its deal price, or None.
+
+    Only "<price> statt <old>" or "<price> (UVP <old>)", where <price> equals `price` (the
+    structured merchant price) and <old> is higher. A post listing several products names the
+    old price of the one whose deal price matches; anything else gives None.
+    """
+    if price <= 0:
+        return None
+    text = clean(description, WAS_PRICE_TEXT)
+    for pattern in _WAS_PRICE:
+        for found in pattern.finditer(text):
+            new, old = _euro(found.group(1), found.group(2)), _euro(found.group(3), found.group(4))
+            if new == price and old > price:
+                return old
+    return None
 
 
 def _datetime(text: str | None) -> datetime | None:
@@ -177,6 +222,7 @@ def _candidate(
     build = partial(
         make_candidate, source, key=code or link or title, title=title, category=category, shop=shop, link=link,
         now=now, today=today, summary=summary, blocked=blocked, featured=True,  # every feed is a deal feed
+        posted_at=_item_date(fields),
     )
     if page is not None:  # the price was read where it is sold: trust 0.8, the feed's own price is unused
         return build(
@@ -186,9 +232,12 @@ def _candidate(
     listed, listed_cur = _money(_text(fields, "price"))
     if "price" not in fields and "merchant" in fields:  # a deal feed (pepper): its listed deals are open
         listed, listed_cur = _merchant_money(fields)
+        own = clean(_text(fields, "category"), 80).casefold()
         return build(
-            price=listed, currency=listed_cur, reference=None, delivery=None, available=listed > 0, end=None,
-            code=code, trust=source.trust,
+            price=listed, currency=listed_cur, reference=was_price(_text(fields, "description"), listed),
+            delivery=None, available=listed > 0, end=None, code=code, trust=source.trust,
+            category=category or PEPPER_CATEGORIES.get(own, own),
+            shop=clean(fields["merchant"].get("name"), 40) or shop, reference_kind="was_price", hot=True,
         )
     sale, sale_cur = _money(_text(fields, "sale_price"))
     price, currency, reference = (sale, sale_cur, listed) if "sale_price" in fields else (listed, listed_cur, None)
