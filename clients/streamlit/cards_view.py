@@ -121,13 +121,20 @@ def render_deal(card: dict[str, Any], key: str) -> None:
     st.markdown(next_best_html(card), unsafe_allow_html=True)
 
 
-def render_compare(card: dict[str, Any], key: str) -> None:
+def render_compare(card: dict[str, Any], key: str, active: bool = False) -> None:
+    """Two tiles a row; a tap opens the product page. On the newest list each tile has "This one", which
+    hands the product to a deal search (pick.py)."""
+    import pick  # late: keeps this module free of page state
+
     items = card["items"]
     for start in range(0, len(items), 2):
         for offset, (column, item) in enumerate(zip(st.columns(2), items[start : start + 2])):
             column.markdown(compare_tile_html(item, card["currency"]), unsafe_allow_html=True)
             if tile_tap(column, item["product"]["name"], f"{key}-{start + offset}"):
                 open_product(item["product"]["id"])
+            if active and column.button("This one", key=f"pick-{key}-{start + offset}", width="stretch"):
+                pick.pick(st.query_params.get("c", ""), item["product"])
+                st.rerun()
 
 
 def render_question(card: dict[str, Any], key: str, active: bool) -> dict[str, Any] | None:
@@ -152,7 +159,7 @@ def render_card(card: dict[str, Any], key: str, active: bool = False) -> dict[st
     if card["type"] == "deal":
         render_deal(card, key)
     elif card["type"] == "compare":
-        render_compare(card, key)
+        render_compare(card, key, active)
     elif card["type"] == "offer":
         from trend_page import facts_html  # late: trend_page imports this module
 

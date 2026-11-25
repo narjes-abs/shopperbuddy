@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, Literal
 
 from langchain_core.language_models import BaseChatModel
@@ -270,7 +270,7 @@ def build_graph(
         messages = state["messages"]
         context = about_context(config)
         if isinstance(chosen, DemoChatModel):
-            goal = demo_route(messages, chosen.catalog, "about" if context else None)
+            goal: str = demo_route(messages, chosen.catalog, "about" if context else None)
         else:
             goal = await classify(chosen, messages, [*context, *conversation_notes(state)])
         active = state.get("goal")
@@ -311,7 +311,8 @@ def build_graph(
     known = {t.name for t in tools}
 
     async def charge(
-        request: ToolCallRequest, execute: Callable[[ToolCallRequest], Any]
+        request: ToolCallRequest,
+        execute: Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[Any]]],
     ) -> ToolMessage | Command[Any]:
         """Every tool call passes here: it is charged to the turn's budget (over budget, it is
         answered without running), and its guarded result goes out on the custom stream."""

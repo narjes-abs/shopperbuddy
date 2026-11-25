@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+import data_cache
 import streamlit as st
 from api_client import ApiClient
 from cards_view import _safe_url, ago, tile_tap
@@ -31,15 +32,15 @@ def open_trend(card: dict[str, Any]) -> None:
     """A catalog card opens the product page; an outside offer opens the trend page."""
     target = card["target"]
     if target["kind"] == "trend":
-        st.query_params.from_dict({"view": "trend", "t": target["id"], "from": "home"})
+        st.query_params.from_dict({"view": "trend", "t": target["id"], "from": "offers"})
     else:
-        st.query_params.from_dict({"view": "product", "p": target["id"], "from": "home"})
+        st.query_params.from_dict({"view": "product", "p": target["id"], "from": "offers"})
     st.rerun()
 
 
 def render_trends(client: ApiClient, now: datetime | None = None) -> None:
     """Up to six cards in two columns; nothing at all when the call fails or there are none."""
-    body = client.trends()
+    body = data_cache.get(client.base_url, data_cache.OFFERS, client.trends)
     cards = (body or {}).get("cards") or []
     if body is None or not cards:
         return

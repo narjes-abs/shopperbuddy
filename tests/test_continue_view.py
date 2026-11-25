@@ -95,12 +95,12 @@ def test_home_continues_a_finished_conversation(
     assert len(at.chat_message) >= 2
 
 
-def test_home_shows_at_most_three_rows(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_home_shows_only_the_last_active_chat(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     for n in range(4):
         httpx.post(f"{api_url}/conversations/c{n}/messages", json={"text": f"hello {n}"})
     at = open_home(api_url, monkeypatch)
     keys = [b.key for b in at.button if str(b.key).startswith("continue-")]
-    assert keys == ["continue-c3", "continue-c2", "continue-c1"]
+    assert keys == ["continue-c3"]
 
 
 def test_home_without_conversations_has_no_continue(

@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 from shopperbuddy.agent import FOUND_TYPES, TOOL_FAILED, TurnOutcome, build_graph
 from shopperbuddy.budget import BUDGET_HIT_TYPE, WRAP_UP_TEXT, TurnSpend
-from shopperbuddy.catalog import Catalog, load_catalog
+from shopperbuddy.catalog import Catalog, benefit_label, load_catalog
 from shopperbuddy.chat_models import ModelKind
 from shopperbuddy.config import Settings, load_settings
 from shopperbuddy.conversations import (
@@ -56,7 +56,7 @@ from shopperbuddy.stream_events import (
     TokenEvent,
     label_of,
 )
-from shopperbuddy.suggestions import build_suggestions
+from shopperbuddy.suggestions import SUGGESTIONS
 from shopperbuddy.tools import check_tool_switches, make_tools
 from shopperbuddy.tracing import install_log_redaction, make_tracer
 from shopperbuddy.trend_store import Source, TrendService
@@ -106,6 +106,7 @@ class BenefitOut(BaseModel):
     id: str
     name: str
     shop: str | None
+    label: str  # where it counts and what it gives, e.g. "ShoeBox club coupon · €5 off"
 
 
 class MemoryOut(BaseModel):
@@ -225,6 +226,7 @@ class HealthOut(BaseModel):
     status: Literal["ok"]
     model: ModelKind
     model_id: str
+    deal_fresh_hours: int  # [cache] deal_fresh_hours: how long the client may show its cached page data
 
 
 class ModelOut(BaseModel):
@@ -306,7 +308,8 @@ def create_app(
             held_benefit_ids=list(profile.held_benefit_ids),
             benefits_answered=profile.benefits_answered,
             available_benefits=[
-                BenefitOut(id=b.id, name=b.name, shop=b.shop) for b in catalog.shop_benefits
+                BenefitOut(id=b.id, name=b.name, shop=b.shop, label=benefit_label(b, catalog.currency))
+                for b in catalog.shop_benefits
             ],
             country=profile.country or catalog.country,
             currency=profile.currency or catalog.currency,
@@ -766,8 +769,7 @@ def create_app(
 
     @app.get("/suggestions")
     def get_suggestions() -> dict[str, list[dict[str, str]]]:
-        items = build_suggestions(catalog, profile_store.load())
-        return {"suggestions": [{"id": s.id, "label": s.label, "text": s.text} for s in items]}
+        return {"suggestions": [{"id": s.id, "label": s.label, "text": s.text} for s in SUGGESTIONS]}
 
     @app.get("/products/{product_id}")
     def get_product(product_id: ProductId) -> dict[str, Any]:
@@ -797,7 +799,10 @@ def create_app(
 
     @app.get("/health")
     async def health() -> HealthOut:
-        return HealthOut(status="ok", model=registry.active().backend, model_id=registry.active().id)
+        return HealthOut(
+            status="ok", model=registry.active().backend, model_id=registry.active().id,
+            deal_fresh_hours=settings.deal_fresh_hours,
+        )
 
     def model_out(active: Any) -> ModelOut:
         return ModelOut(id=active.id, label=active.label, backend=active.backend)

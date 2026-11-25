@@ -4,7 +4,7 @@
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** done (tests/test_security_guard.py)
 
 - [ ] Input validation middleware (length, format, injection phrases)
 - [ ] PII redaction before logs and traces

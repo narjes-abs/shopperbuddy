@@ -4,7 +4,7 @@
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** done (tests/test_tool_switches_and_tracing.py)
 
 - [ ] Each tool has an enabled flag in config; disabled tools are not offered to the model
 - [ ] LangSmith tracing on when its key is set, off otherwise

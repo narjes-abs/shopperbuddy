@@ -4,7 +4,7 @@
 
 **Blocked by:** UX 10 and UX 11 (product page, ask bar on it)
 
-**Status:** ready-for-agent
+**Status:** done (tests/test_streamlit_product.py)
 
 Choice decided 2026-11-22 (`.scratch/shopperbuddy-ux/decisions.md`): the entry is the ask bar of UX 11; nothing is said until the shopper asks; the icon is Idle, Listening on focus.
 

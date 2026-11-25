@@ -208,7 +208,7 @@ def make_tools(
                 **benefit_value(b),
             }
             for b in items
-            if b.shop is None or b.shop in sellers
+            if any(b.applies_at(s) for s in sellers)
         ]
 
     @tool("get_deals")

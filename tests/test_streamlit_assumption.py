@@ -50,9 +50,9 @@ def test_a_fresh_profile_shows_balanced_on_home_and_in_a_conversation(
 ) -> None:
     at = run_app(api_url, monkeypatch)
     assert not at.exception
-    assert control_label(at) == f"{FACE} ⌄" and slider(at).value == "Balanced"
+    assert control_label(at) == FACE and slider(at).value == "Balanced"
     at = at.chat_input[0].set_value("hello").run()
-    assert control_label(at) == f"{FACE} ⌄" and slider(at).value == "Balanced"
+    assert control_label(at) == FACE and slider(at).value == "Balanced"
 
 
 def test_the_popover_holds_a_three_stop_slider_titled_by_the_chosen_stops_line(
@@ -73,7 +73,7 @@ def test_just_pick_saves_5_and_skips_the_discount_question(
 ) -> None:
     at = choose(run_app(api_url, monkeypatch), JUST_PICK)
     assert level(api_url) == 5
-    assert control_label(at) == f"{FACE} ⌄" and slider(at).value == "Just pick"
+    assert control_label(at) == FACE and slider(at).value == "Just pick"
     at = run_app(api_url, monkeypatch).chat_input[0].set_value(SONY).run()
     assert 'class="sb-total"' in page_text(at)
     assert STUDENT not in button_labels(at) and "No discounts" not in button_labels(at)
@@ -85,7 +85,7 @@ def test_balanced_saves_3_and_asks_the_discount_question_again(
     at = choose(run_app(api_url, monkeypatch), JUST_PICK)
     at = choose(at, BALANCED)
     assert level(api_url) == 3
-    assert control_label(at) == f"{FACE} ⌄" and slider(at).value == "Balanced"
+    assert control_label(at) == FACE and slider(at).value == "Balanced"
     at = run_app(api_url, monkeypatch).chat_input[0].set_value(SONY).run()
     assert STUDENT in button_labels(at) and "No discounts" in button_labels(at)
 
@@ -95,7 +95,7 @@ def test_ask_me_more_saves_1(
 ) -> None:
     at = choose(run_app(api_url, monkeypatch), ASK_MORE)
     assert level(api_url) == 1
-    assert control_label(at) == f"{FACE} ⌄" and slider(at).value == "Ask me more"
+    assert control_label(at) == FACE and slider(at).value == "Ask me more"
 
 
 @pytest.mark.parametrize("stored", [1, 4])
@@ -105,5 +105,5 @@ def test_the_control_shows_the_mode_of_a_stored_level(
     httpx.put(f"{api_url}/profile", json={"assumption_level": stored}).raise_for_status()
     expected = ASK_MORE if stored == 1 else JUST_PICK
     at = run_app(api_url, monkeypatch)
-    assert control_label(at) == f"{FACE} ⌄"
+    assert control_label(at) == FACE
     assert slider(at).value == expected

@@ -4,7 +4,7 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-human
+**Status:** done (tests/test_mascot_feed.py, tests/test_deals.py)
 
 Built on branch `feat/buddy` (owner approved the gaps); waits for review and landing. The badge change decided on 2026-11-22 (round down to whole euros, shown from 1.00 up) is already built in commit 2df0f65 and tested in `tests/test_mascot_feed.py` (`test_badge_rounds_the_saving_down_to_whole_euros`, `test_saving_under_one_euro_has_no_badge`). Thresholds stay at 15 % or 50 (decisions.md, O15).
 

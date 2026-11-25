@@ -4,7 +4,7 @@
 
 **Blocked by:** UX 15 (onboarding slides)
 
-**Status:** ready-for-agent
+**Status:** done (tests/test_streamlit_onboarding.py)
 
 Choice decided 2026-11-22 (`.scratch/shopperbuddy-ux/decisions.md`): slide 1 Found a deal, slide 2 Comparing, slide 3 Asking.
 

@@ -21,11 +21,13 @@ from views import ASKED_KEY, PENDING_KEY
 
 
 def go_back(params: Any) -> None:
-    """Back to where the shopper came from: the chat (keeping `c`), All chats, else Home."""
+    """Back to where the shopper came from: the chat (keeping `c`), History, Worth a look, else Home."""
     came, conversation = params.get("from", ""), params.get("c", "")
     target: dict[str, str] = {}
     if came == "chat" and CONVERSATION_ID.fullmatch(conversation):
         target = {"view": "chat", "c": conversation}
+    elif came == "offers":
+        target = {"view": "offers"}
     elif came == "history":
         target = {"view": "history"}
         if CONVERSATION_ID.fullmatch(conversation):
@@ -179,6 +181,6 @@ def render_product(client: ApiClient, params: Any) -> None:
         st.markdown(benefit_html(benefit), unsafe_allow_html=True)
         if not benefit["applied"] and benefit["held"] is False:
             if st.button("Add in Settings", key=f"benefit-add-{benefit['id']}"):
-                st.session_state["open_settings"] = True
+                st.query_params.from_dict({"view": "settings"})
                 st.rerun()
     render_ask(product, detail["prompts"])

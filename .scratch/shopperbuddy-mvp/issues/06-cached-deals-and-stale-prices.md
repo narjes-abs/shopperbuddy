@@ -4,7 +4,7 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** done (tests/test_deal_cache.py)
 
 - [ ] Tools `get_price_history`, `get_cached_deal` and `save_deal` are used
 - [ ] Cache freshness window set in config

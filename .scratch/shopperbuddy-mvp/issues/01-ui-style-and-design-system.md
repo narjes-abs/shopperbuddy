@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human
+**Status:** ready-for-human (Still open: described look for result card, slider and quick-question choices; decision line in `intent.md`)
 
 - [x] Owner has chosen the visual style (mood, references or an existing design system)
 - [x] Design tokens written down in a tool-neutral format, light and dark

@@ -60,12 +60,12 @@ def test_back_shows_home_without_c_and_deletes_nothing(
     assert len(messages) == 2
 
 
-def test_new_chat_opens_home_and_the_next_message_is_a_second_conversation(
+def test_the_home_tab_opens_home_and_the_next_message_is_a_second_conversation(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = chat_started(api_url, monkeypatch)
     first = at.query_params["c"]
-    at = click(at, "New chat")
+    at = click(at, "Home")
     assert "What are you shopping for today?" in page_text(at)
     at.chat_input[0].set_value("second").run()
     assert at.query_params["c"] != first

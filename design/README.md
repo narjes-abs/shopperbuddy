@@ -5,9 +5,10 @@
 | Token | Meaning |
 |---|---|
 | `color.light.*`, `color.dark.*` | `bg` page, `surface` cards and bubbles, `fg` text, `muted` secondary text, `line` borders, `accent` brand and primary buttons, `accentFg` text on accent, `soft` tinted fills, `warn` caution text, `tint1..tint4` thumbnail backgrounds (pastel blue, peach, lilac, mint; deep low-saturation in dark) |
-| `radius.{sm,md,lg,pill}` | corner sizes in px |
+| `radius.{control,card,panel,round}` | corner sizes in px: `control` for every small control (buttons, chips, pickers, the chat input, tags), `card` for cards and chat bubbles, `panel` for large panels, `round` only for dots and bars |
+| `space.{xs,sm,md,lg,xl}` | gaps and padding in rem, so they follow the root size |
+| `size.{root,tap,title,compact-text,pad-compact,mascot}` | the screen-ratio formulas: `root` is the page's root font size (13px at 360px wide up to 16px from 445px), `tap` the least tap height (40px); `compact-text` and `pad-compact` are the text size and text-to-box padding shared by the recent-chat cards, the suggestion chips and the picker buttons; the rest scale text and Buddy with the screen |
 | `font.{body,heading,mono}` | font family names |
-| `space.{xs..xl}` | spacing steps in px |
 
 ## Regenerate
 
@@ -19,7 +20,7 @@ Writes `.streamlit/config.toml` (Streamlit theme, repo root) and `clients/stream
 
 ## CSS variables
 
-`--sb-<token>` in kebab case: `--sb-bg`, `--sb-accent-fg`, `--sb-tint-1`, `--sb-radius-md`, `--sb-space-lg`, `--sb-font-body`. Dark values apply under `prefers-color-scheme: dark`.
+`--sb-<token>` in kebab case: `--sb-bg`, `--sb-accent-fg`, `--sb-tint-1`, `--sb-radius-card`, `--sb-space-lg`, `--sb-font-body`. Dark values apply under `prefers-color-scheme: dark`.
 
 ## Class names for the Streamlit client
 

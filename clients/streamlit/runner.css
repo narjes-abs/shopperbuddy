@@ -1,3 +1,0 @@
-/* Runner picker: only what keeps it on one row with the profiling level pill. */
-.st-key-bar-pickers { flex-wrap: nowrap; }
-.st-key-bar-pickers > * { width: auto; min-width: 0; }

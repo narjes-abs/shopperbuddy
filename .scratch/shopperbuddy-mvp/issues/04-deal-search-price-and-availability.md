@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 03
 
-**Status:** ready-for-agent (partly built on branch `feat/flow-screens` on the sample catalog: `deal_search` tool, deal card with total cost, shop, arrival day and "How is this calculated?" breakdown, honest "not in the sample catalog" reply, API-seam tests. Still open: the separate `get_product` / `get_offers` / `compute_total_cost` tools named below)
+**Status:** done (tests/test_deal_tools.py)
 
 - [ ] Seeded sample catalog: products, shops, offers
 - [ ] Router sends Deal search requests to the Deal search branch

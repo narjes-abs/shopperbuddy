@@ -4,7 +4,7 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** done (tests/test_live_model.py)
 
 - [ ] Live tests skipped by default and run only when explicitly asked
 - [ ] Covers one Deal search and, once built, one Discovery

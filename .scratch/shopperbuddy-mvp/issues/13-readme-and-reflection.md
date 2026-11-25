@@ -4,7 +4,7 @@
 
 **Blocked by:** 06, 09, 10, 11, 12
 
-**Status:** ready-for-agent
+**Status:** done (README.md, docs/reflection.md)
 
 - [ ] How to install and run (API and Streamlit)
 - [ ] Example conversations for Discovery and Deal search

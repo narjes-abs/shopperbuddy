@@ -37,7 +37,7 @@ def render_streamlit_config(tokens: dict[str, Any]) -> str:
         f"# {HEADER}",
         "[theme]",
         'font = "sans-serif"',
-        f'baseRadius = "{tokens["radius"]["md"]}px"',
+        f'baseRadius = "{tokens["radius"]["control"]}px"',
     ]
     for mode in ("light", "dark"):
         lines += ["", f"[theme.{mode}]"]
@@ -59,7 +59,9 @@ def _shared_vars(tokens: dict[str, Any]) -> str:
     rows.append(f"  --sb-font-heading: \"{font['heading']}\", sans-serif;")
     rows.append(f"  --sb-font-mono: \"{font['mono']}\", monospace;")
     rows += [f"  --sb-radius-{k}: {v}px;" for k, v in tokens["radius"].items()]
-    rows += [f"  --sb-space-{k}: {v}px;" for k, v in tokens["space"].items()]
+    # Spaces are rem, so they follow the root size; `size` holds the screen-ratio formulas (design/README.md).
+    rows += [f"  --sb-space-{k}: {v}rem;" for k, v in tokens["space"].items()]
+    rows += [f"  --sb-size-{k}: {v};" for k, v in tokens["size"].items()]
     # The mascot is filled, so one set of colours reads in light and dark mode.
     rows += [f"  --sb-mascot-{_kebab(k)}: {v};" for k, v in tokens["mascot"].items()]
     return "\n".join(rows)
@@ -67,6 +69,8 @@ def _shared_vars(tokens: dict[str, Any]) -> str:
 
 _COMPONENTS = """\
 /* components */
+/* One root size for the whole page: Streamlit's rem sizes and the rem space tokens all follow it. */
+html:root { font-size: var(--sb-size-root); }
 html, body, .stApp, [data-testid="stAppViewContainer"] {
   background: var(--sb-bg);
   color: var(--sb-fg);
@@ -103,7 +107,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
 .sb-badge {
   display: inline-block;
   padding: 2px var(--sb-space-sm);
-  border-radius: var(--sb-radius-pill);
+  border-radius: var(--sb-radius-control);
   background: var(--sb-soft);
   color: var(--sb-fg);
   border: 1px solid var(--sb-line);
@@ -116,7 +120,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   background: var(--sb-surface);
   color: var(--sb-fg);
   border: 1px solid var(--sb-line);
-  border-radius: var(--sb-radius-md);
+  border-radius: var(--sb-radius-card);
   border-bottom-left-radius: var(--sb-space-xs);
   padding: var(--sb-space-sm) var(--sb-space-lg);
   max-width: 88%;
@@ -125,7 +129,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   background: var(--sb-accent);
   color: var(--sb-accent-fg);
   border-color: var(--sb-accent);
-  border-bottom-left-radius: var(--sb-radius-md);
+  border-bottom-left-radius: var(--sb-radius-card);
   border-bottom-right-radius: var(--sb-space-xs);
   margin-left: auto;
 }
@@ -144,7 +148,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
 }
 
 [data-testid="stChatInput"] {
-  border-radius: var(--sb-radius-pill);
+  border-radius: var(--sb-radius-control);
   border: 1px solid var(--sb-line);
   background: var(--sb-surface);
 }
@@ -153,7 +157,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   width: 100%;
   text-align: left;
   padding: var(--sb-space-md);
-  border-radius: var(--sb-radius-sm);
+  border-radius: var(--sb-radius-control);
   background: var(--sb-surface);
   color: var(--sb-fg);
   border: 1px solid var(--sb-line);
@@ -168,7 +172,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
 .st-key-settings-open button {
   width: auto;
   padding: var(--sb-space-xs) var(--sb-space-sm);
-  border-radius: var(--sb-radius-pill);
+  border-radius: var(--sb-radius-control);
 }
 
 /* Home: rows for recent conversations (title, last result, time) */
@@ -198,7 +202,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
 .sb-card {
   background: var(--sb-surface);
   border: 1px solid var(--sb-line);
-  border-radius: var(--sb-radius-md);
+  border-radius: var(--sb-radius-card);
   padding: var(--sb-space-lg);
   display: grid;
   gap: 6px;
@@ -217,7 +221,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   display: inline-block;
   font-size: 11px;
   padding: 3px 9px;
-  border-radius: var(--sb-radius-pill);
+  border-radius: var(--sb-radius-control);
   background: var(--sb-soft);
   color: var(--sb-fg);
 }
@@ -230,7 +234,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   padding: var(--sb-space-sm);
   background: var(--sb-surface);
   border: 1px solid var(--sb-line);
-  border-radius: 14px;
+  border-radius: var(--sb-radius-card);
 }
 .sb-tile--best {
   border-color: var(--sb-accent);
@@ -238,7 +242,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
 }
 .sb-thumb {
   height: 70px;
-  border-radius: 10px;
+  border-radius: var(--sb-radius-control);
   display: grid;
   place-items: center;
   font-size: 30px;
@@ -294,7 +298,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   font-size: 10px;
   font-weight: 700;
   padding: 2px 7px;
-  border-radius: var(--sb-radius-pill);
+  border-radius: var(--sb-radius-control);
   background: var(--sb-accent);
   color: var(--sb-accent-fg);
 }
@@ -312,7 +316,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
   padding: var(--sb-space-sm) var(--sb-space-md);
   background: var(--sb-surface);
   border: 1px solid var(--sb-line);
-  border-radius: 12px;
+  border-radius: var(--sb-radius-control);
 }
 .sb-offer--best { border-color: var(--sb-accent); }
 .sb-offer__main { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sb-space-sm); }
@@ -330,7 +334,7 @@ h1, h2, h3 { font-family: var(--sb-font-heading); }
 .sb-mark {
   font-size: 11px;
   padding: 2px 8px;
-  border-radius: var(--sb-radius-pill);
+  border-radius: var(--sb-radius-control);
   background: var(--sb-soft);
   color: var(--sb-fg);
   text-align: right;

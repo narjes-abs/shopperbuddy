@@ -54,7 +54,7 @@ def benefit_chips(breakdown: Sequence[pricing.BreakdownStep]) -> list[str]:
 
 def _applicable_shop_benefits(catalog: Catalog, offers: Sequence[CatalogOffer]) -> list[pricing.Benefit]:
     sellers = {o.offer.shop for o in offers}
-    return [b for b in catalog.shop_benefits if b.shop is None or b.shop in sellers]
+    return [b for b in catalog.shop_benefits if any(b.applies_at(s) for s in sellers)]
 
 
 def _rank(
@@ -396,7 +396,7 @@ def product_detail(
         )
         for kind, group in (("deal", catalog.deals), ("shop_benefit", catalog.shop_benefits))
         for b in group
-        if b.shop is None or b.shop in sellers
+        if any(b.applies_at(s) for s in sellers)
     )
     prompts: list[dict[str, str]] = []
     if not profile.benefits_answered and any(b.kind == "shop_benefit" for b in benefits):

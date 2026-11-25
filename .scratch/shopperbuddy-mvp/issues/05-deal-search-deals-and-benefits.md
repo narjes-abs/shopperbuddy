@@ -4,7 +4,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done (tests/test_flow_api.py)
 
 - [ ] Seed data adds deals, shop benefits and benefit rules with stacking rules
 - [ ] A seeded shopper profile lists held benefits

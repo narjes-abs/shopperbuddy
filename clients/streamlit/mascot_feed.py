@@ -34,10 +34,14 @@ class TurnFeed:
             self._talked = True
             return [MascotState.TALKING]
         if event.kind == "status":
-            return [MascotState.SEARCHING] if data.get("phase") == "searching" else []
-        if event.kind == "result":
-            return self._result(data)
-        if event.kind == "done":
+            searching = data.get("phase") == "searching" or "label" in data  # plain or progress stream
+            return [MascotState.SEARCHING] if searching else []
+        if event.kind in ("result", "partial_result"):
+            return self._result(data if event.kind == "result" else data["card"])
+        if event.kind in ("done", "final"):
+            # The mood comes from the turn's outcome (docs/progress-stream.md), never from the reply text.
+            if data.get("outcome") in ("none", "failed"):
+                return [MascotState.OOPS]
             return [self._sticky or MascotState.IDLE]
         if event.kind == "error":
             return [MascotState.OOPS]

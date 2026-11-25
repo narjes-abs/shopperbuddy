@@ -5,21 +5,17 @@
   border-bottom: 1px solid var(--sb-line);
 }
 .st-key-sb-header-row .sb-header { border-bottom: 0; padding-bottom: 48px; }
-.st-key-nav-back button,
-[class*="st-key-chat-menu"] button {
+.st-key-nav-back button {
   width: 36px;
   min-width: 36px;
   height: 36px;
   min-height: 36px;
   padding: 0;
   justify-content: center;
-  border-radius: var(--sb-radius-pill);
+  border-radius: var(--sb-radius-control);
   font-size: 16px;
 }
-.st-key-nav-back button > div,
-[class*="st-key-chat-menu"] button > div { justify-content: center; }
-[class*="st-key-chat-menu"] button [data-testid="stIconMaterial"],
-[class*="st-key-chat-menu"] button svg { display: none; }
+.st-key-nav-back button > div { justify-content: center; }
 
 /* All chats page (UX 03). */
 .sb-empty {
@@ -27,98 +23,208 @@
   text-align: center;
   color: var(--sb-muted);
 }
-.st-key-home-all-chats button { min-height: 32px; padding: 0 var(--sb-space-md); border-radius: var(--sb-radius-pill); font-size: 13px; }
-.st-key-sb-continue-head { gap: var(--sb-space-sm); flex-wrap: nowrap; align-items: center; margin-top: var(--sb-space-md); }
-.st-key-sb-continue-head > * { min-width: 0; width: auto; }
-.st-key-sb-continue-head .sb-section { margin: 0 0 var(--sb-space-xs); }
-/* Home recent-chat cards, compact (this CSS is page text, so no section heading word here): title and time ago on line one, the result one ellipsed line under it. */
-[class*="st-key-continue-"] button { min-height: 0; padding: 3px var(--sb-space-sm); line-height: 1.25; }
-[class*="st-key-continue-"] button [data-testid="stMarkdownContainer"] {
+/* Recent-chat cards (Home and the History tab), compact (this CSS is page text, so no section heading word here): title and time ago on line one, the result one ellipsed line under it. */
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button { min-height: 0; padding: var(--sb-size-pad-compact); line-height: 1.25; }
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button [data-testid="stMarkdownContainer"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--sb-space-sm);
   align-items: baseline;
 }
-[class*="st-key-continue-"] button [data-testid="stMarkdownContainer"] p { margin: 0; white-space: nowrap; line-height: 1.25; }
-[class*="st-key-continue-"] button [data-testid="stMarkdownContainer"] p:first-child { grid-area: 1 / 1; font-size: 13px; }
-[class*="st-key-continue-"] button [data-testid="stMarkdownContainer"] p:last-child:not(:first-child) { grid-area: 1 / 2; font-size: 11px; }
-[class*="st-key-continue-"] button [data-testid="stMarkdownContainer"] p:nth-child(2):not(:last-child) { grid-area: 2 / 1 / 3 / 3; margin-top: 1px; font-size: 11px; color: var(--sb-muted); }
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button [data-testid="stMarkdownContainer"] p { margin: 0; white-space: nowrap; line-height: 1.25; }
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button [data-testid="stMarkdownContainer"] p:first-child { grid-area: 1 / 1; font-size: var(--sb-size-compact-text); }
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button [data-testid="stMarkdownContainer"] p:last-child:not(:first-child) { grid-area: 1 / 2; font-size: 11px; }
+:is([class*="st-key-continue-"], [class*="st-key-history-row-"]) button [data-testid="stMarkdownContainer"] p:nth-child(2):not(:last-child) { grid-area: 2 / 1 / 3 / 3; margin-top: 1px; font-size: 11px; color: var(--sb-muted); }
 
 /* Home start screen (UX 04). */
-.st-key-home-settings button {
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
-  padding: 0;
-  border-radius: var(--sb-radius-pill);
-  justify-content: center;
-  background: var(--sb-soft);
-  border: 1px solid var(--sb-line);
-  color: var(--sb-accent);
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1;
-}
-.st-key-home-settings button > div { justify-content: center; }
-.st-key-home-settings button p { margin: 0; font-size: 18px; font-weight: 700; line-height: 1; }
 .sb-home .sb-greeting { color: var(--sb-accent); font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
-.st-key-home-header { margin-bottom: calc(-1 * var(--sb-space-lg)); }
-.sb-home { padding-top: 0; }
-.sb-home .buddy { margin-top: 0; }
-/* The chip row sits just above the ask bar, one line that scrolls sideways. */
-.st-key-home-chips {
-  position: fixed;
-  bottom: var(--sb-bar-h);
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(100%, 736px);
-  box-sizing: border-box;
-  padding: 0 var(--sb-space-md);
-  flex-wrap: wrap;
-  gap: var(--sb-space-sm);
-  z-index: 101;
+:root {
+  --sb-tap: var(--sb-size-tap);
+  --sb-top-h: calc(var(--sb-tap) + 2 * var(--sb-space-sm));
+  --sb-buddy-big: var(--sb-size-mascot);
+  --sb-buddy-small: var(--sb-tap);
+  /* How far the page scrolls while Buddy shrinks and the heading folds away: his room plus two heading lines. */
+  --sb-collapse: calc(var(--sb-buddy-big) + 2.4 * var(--sb-size-title));
 }
-.st-key-home-chips > * { flex: none; width: auto; }
-/* Phone width: a two by two grid, all four chips visible, long text wraps inside its chip. */
-@media (max-width: 480px) {
-  .st-key-home-chips { display: grid; grid-template-columns: 1fr 1fr; padding-top: 14px; padding-bottom: 6px; background: linear-gradient(to bottom, transparent, var(--sb-bg) 14px); }
-  .st-key-home-chips > * { width: 100%; min-width: 0; display: flex; }
-  .st-key-home-chips [data-testid="stElementContainer"], .st-key-home-chips [data-testid="stButton"] { display: flex; width: 100%; }
-  .st-key-home-chips > :has(.sb-try) { display: none; }
-  .st-key-home-chips button { width: 100%; height: 48px; min-height: 48px; padding: 4px 10px; text-align: center; border-radius: var(--sb-radius-md); }
-  .st-key-home-chips button p { white-space: normal; line-height: 1.25; }
+
+/* One scroll region. stMain is the page's only scroller (Streamlit keeps a chat on its newest message there).
+   The top part sticks to its top edge: on Home the bar, Buddy, heading and recent chats; in a chat the header
+   row. The bottom block, which holds the chips, the pickers and the ask bar, sticks to its bottom edge. So the
+   trends or the messages scroll only between the two, and nothing is ever drawn under the chips. */
+[data-testid="stMainBlockContainer"]:has(.st-key-home-top, .st-key-sb-header-row) { padding-top: 0; padding-bottom: var(--sb-space-md); }
+/* Elements that hold only the page's style or a script draw nothing; hidden, they add no gap above the top
+   part, so it starts where it sticks and the profile button never moves. A hidden style or script still works. */
+[data-testid="stElementContainer"]:has([data-testid="stMarkdownContainer"] > style:only-child),
+[data-testid="stElementContainer"]:has(> [data-testid="stHtml"] > script:only-child) { display: none; }
+/* Sticky on Streamlit's wrapper: the keyed block is only as tall as itself. */
+[data-testid="stLayoutWrapper"]:has(> .st-key-home-top),
+[data-testid="stLayoutWrapper"]:has(> .st-key-sb-header-row) {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding-top: var(--sb-space-sm);
+  background: var(--sb-bg);
 }
-/* The fixed chip rows (two lines) must not cover the last recent-chat row when the page scrolls. */
-/* At phone width the page content scrolls in a box that ends above the chip rows, so no card is ever drawn under them. */
-:root { --sb-chips-h: 124px; }
-@media (max-width: 480px) {
-  [data-testid="stMainBlockContainer"]:has(.st-key-home-chips) {
-    box-sizing: border-box;
-    max-height: calc(100dvh - var(--sb-bar-h) - var(--sb-chips-h));
-    overflow-y: auto;
-    padding-bottom: var(--sb-space-lg);
+.stMain:has(.st-key-home-top) { overflow-anchor: none; }
+.st-key-home-top { gap: var(--sb-space-xs); padding-bottom: var(--sb-space-sm); }
+.st-key-home-top .sb-section { margin: var(--sb-space-sm) 0 0; }
+/* Streamlit's markdown block pulls its bottom edge up by 1rem; a section heading keeps its own height. */
+[data-testid="stMarkdownContainer"]:has(> .sb-section), [data-testid="stMarkdownContainer"]:has(> div > .sb-section) { margin-bottom: 0; }
+/* The bar holds only Buddy (out of flow), so its height is set, not taken from its content. */
+[data-testid="stLayoutWrapper"]:has(> .st-key-home-header), .st-key-home-header { flex: none; min-height: var(--sb-top-h); }
+.st-key-home-header { position: relative; box-sizing: border-box; padding: var(--sb-space-sm) 0; }
+.sb-home { gap: var(--sb-space-xs); padding: 0 var(--sb-space-lg); }
+.sb-home h1 { font-size: var(--sb-size-title); line-height: 1.2; }
+.sb-home .sb-greeting { font-size: 1.1rem; }
+.sb-home p { font-size: 0.9rem; }
+
+/* Buddy shrinks into the bar's left corner over the first scroll, and the heading block (his room under the bar
+   and the heading) folds away with him (a grid row from 1fr to 0fr), so the scroll region grows. The block's
+   bottom padding grows by about the same amount, so the page's length stays put and the scroll position cannot
+   fight the animation. Without scroll-driven animations he is small from the start; with reduced motion he
+   jumps there without in-between sizes. */
+.st-key-home-header > :has(.sb-home-buddy) {
+  position: absolute;
+  z-index: 1;
+  top: var(--sb-space-sm);
+  left: 0;
+  width: var(--sb-buddy-small);
+}
+.sb-home-buddy .buddy { width: 100%; height: auto; }
+@supports (animation-timeline: scroll()) {
+  .st-key-home-header > :has(.sb-home-buddy) {
+    top: calc(var(--sb-top-h) + var(--sb-space-xs));
+    left: calc(50% - var(--sb-buddy-big) / 2);
+    width: var(--sb-buddy-big);
+    animation: sb-buddy-shrink linear both;
+  }
+  .sb-home { padding-top: var(--sb-buddy-big); }
+  .st-key-home-top > :has(.sb-home) { display: grid; grid-template-rows: 1fr; animation: sb-head-fold linear both; }
+  .st-key-home-top > :has(.sb-home) > * { min-height: 0; overflow: hidden; }
+  [data-testid="stMainBlockContainer"]:has(.st-key-home-top) { animation: sb-room-move linear both; }
+  .st-key-home-header > :has(.sb-home-buddy), .st-key-home-top > :has(.sb-home), [data-testid="stMainBlockContainer"]:has(.st-key-home-top) {
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 var(--sb-collapse);
   }
 }
-[data-testid="stMainBlockContainer"]:has(.st-key-home-chips) { padding-top: 2.5rem; }
-@media (min-width: 481px) {
-  [data-testid="stMainBlockContainer"]:has(.st-key-home-chips) { padding-bottom: calc(var(--sb-bar-h) + 6px); }
+@media (prefers-reduced-motion: reduce) {
+  .st-key-home-header > :has(.sb-home-buddy), .st-key-home-top > :has(.sb-home), [data-testid="stMainBlockContainer"]:has(.st-key-home-top) {
+    animation-timing-function: steps(1, end);
+  }
 }
-.st-key-home-chips button {
-  min-height: 34px;
-  padding: 0 10px;
-  border-radius: var(--sb-radius-pill);
-  font-size: 12px;
+@keyframes sb-buddy-shrink { to { top: var(--sb-space-sm); left: 0; width: var(--sb-buddy-small); } }
+@keyframes sb-head-fold { to { grid-template-rows: 0fr; opacity: 0; } }
+@keyframes sb-room-move { to { padding-bottom: calc(var(--sb-space-md) + var(--sb-collapse)); } }
+
+/* The bottom block sits on the bottom safe area with one small gap, and its rows sit close together. */
+[data-testid="stBottom"] [data-testid="stBottomBlockContainer"] {
+  padding-top: var(--sb-space-sm);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--sb-space-sm));
+}
+[data-testid="stBottomBlockContainer"] [data-testid="stVerticalBlock"] { gap: var(--sb-space-sm); }
+
+/* The chips: one per row, full width, stacked. Each chip's text stays on one line, cut with an ellipsis, so a
+   row never grows with its label. */
+.st-key-home-chips {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sb-space-xs);
+}
+.st-key-home-chips > * { width: 100%; min-width: 0; display: flex; }
+.st-key-home-chips [data-testid="stElementContainer"], .st-key-home-chips [data-testid="stButton"] { display: flex; width: 100%; }
+.st-key-home-chips button { width: 100%; align-self: stretch; justify-content: flex-start; text-align: left; }
+.st-key-home-chips, .st-key-home-chips :is([data-testid="stElementContainer"], [data-testid="stButton"]) { align-items: stretch; }
+.st-key-home-chips button > div { justify-content: flex-start; }
+/* Small controls in the bottom block (chips and every popover button there): one shape, and the same text size, line
+   height and text-to-box padding as the recent-chat cards (the compact tokens), so the box hugs its text. The 40px
+   touch height comes from an invisible hit area around the button, never from visible space. */
+:is(.st-key-home-chips button, [data-testid="stBottom"] [data-testid="stPopoverButton"], .st-key-settings-save-row button, [class*="st-key-settings-forget-memory-"] button, .st-key-pick-confirm button, [class*="st-key-pick-m"] button, .st-key-search-more button, [class*="st-key-settings-chips-"] button, [class*="st-key-settings-add-row-"] button, [class*="st-key-settings-suggestion-"] button, [class*="st-key-setting-"] button) {
+  position: relative;
+  min-height: 0;
+  height: auto;
+  padding: var(--sb-size-pad-compact);
+  border-radius: var(--sb-radius-control);
+}
+:is(.st-key-home-chips button, [data-testid="stBottom"] [data-testid="stPopoverButton"], .st-key-settings-save-row button, [class*="st-key-settings-forget-memory-"] button, .st-key-pick-confirm button, [class*="st-key-pick-m"] button, .st-key-search-more button, [class*="st-key-settings-chips-"] button, [class*="st-key-settings-add-row-"] button, [class*="st-key-settings-suggestion-"] button, [class*="st-key-setting-"] button)::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: max(100%, var(--sb-tap));
+  transform: translateY(-50%);
+}
+:is(.st-key-home-chips button, [data-testid="stBottom"] [data-testid="stPopoverButton"], .st-key-settings-save-row button, [class*="st-key-settings-forget-memory-"] button, .st-key-pick-confirm button, [class*="st-key-pick-m"] button, .st-key-search-more button, [class*="st-key-settings-chips-"] button, [class*="st-key-settings-add-row-"] button, [class*="st-key-settings-suggestion-"] button, [class*="st-key-setting-"] button) :is(p, span, div) {
+  min-height: 0;
+  margin: 0;
+  font-size: var(--sb-size-compact-text);
+  line-height: 1.25;
+}
+/* A chip is one line; a long one ends in an ellipsis. */
+.st-key-home-chips button * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.st-key-home-chips button p { display: block; }
+/* The tab bar: the last row of the bottom block, under the ask bar, three equal tabs with the icon over the label.
+   The active tab is filled. */
+.st-key-tab-bar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--sb-space-xs);
+  padding-top: var(--sb-space-xs);
+  border-top: 1px solid var(--sb-line);
+}
+.st-key-tab-bar > * { width: 100%; min-width: 0; }
+.st-key-tab-bar button {
+  min-height: var(--sb-tap);
+  padding: var(--sb-size-pad-compact);
+  border: 0;
+  border-radius: var(--sb-radius-control);
+  background: transparent;
+  color: var(--sb-muted);
+}
+.st-key-tab-bar button[kind="primary"] { background: var(--sb-soft); color: var(--sb-accent); }
+.st-key-tab-bar button > div > span { flex-direction: column; gap: 0; }
+.st-key-tab-bar button :is(p, span) {
+  overflow: hidden;
+  margin: 0;
+  color: inherit;
+  font-size: var(--sb-size-compact-text);
+  line-height: 1.1;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.sb-try { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--sb-muted); }
+.st-key-tab-bar button [data-testid="stIconMaterial"] { font-size: 1.1rem; line-height: 1.1; }
+/* Popover buttons in the bottom block: the label alone, no chevron. */
+[data-testid="stBottom"] [data-testid="stPopoverButton"] { width: auto; font-weight: 600; white-space: nowrap; }
+[data-testid="stBottom"] [data-testid="stPopoverButton"] [data-testid="stIconMaterial"] { display: none; }
+/* One small grey style for every placeholder. */
+[data-testid="stChatInput"] textarea::placeholder, [data-testid="stTextInput"] input::placeholder {
+  color: var(--sb-muted);
+  font-size: var(--sb-size-compact-text);
+}
+.st-key-settings-save-row [data-testid="stCaptionContainer"] { color: var(--sb-accent); font-weight: 600; }
+/* With unsaved changes Save is primary: filled with the accent, so it stands out above the tab bar. */
+.st-key-settings-save-row button[kind="primary"] { background: var(--sb-accent); border-color: var(--sb-accent); }
+.st-key-settings-save-row button[kind="primary"] p { color: var(--sb-accent-fg); font-weight: 600; }
+/* A chip's bold words name its capability, in that capability's colour. */
+.st-key-chip-deal strong { color: var(--sb-saving); }
+.st-key-chip-choose strong { color: var(--sb-discover); }
+
+/* Profiling level opens upward, above its button, never over the ask bar (CSS anchor positioning). */
+.st-key-assumption-mode [data-testid="stPopoverButton"] { anchor-name: --sb-profiling; }
+@supports (position-anchor: --sb-profiling) {
+  [data-baseweb="popover"]:has(.st-key-assumption-level) {
+    position: fixed !important;
+    position-anchor: --sb-profiling;
+    inset: auto auto calc(anchor(top) + var(--sb-space-xs)) anchor(left) !important;
+    transform: none !important;
+  }
+}
 
 /* Stale-price warning on the deal card (MVP 06 R1) and the All chats page polish (UX 03 R1, R2). */
 .sb-warning {
   margin-top: var(--sb-space-xs);
   padding: var(--sb-space-sm) var(--sb-space-md);
   border: 1px solid var(--sb-warn);
-  border-radius: var(--sb-radius-md);
+  border-radius: var(--sb-radius-control);
   color: var(--sb-warn);
   font-size: 13px;
   line-height: 1.4;
@@ -134,26 +240,7 @@
 .st-key-history-new-chat button p { color: var(--sb-accent-fg); }
 .st-key-history-new-chat { margin-bottom: var(--sb-space-md); }
 
-/* A shorter phone screen: a smaller Buddy and tighter spacing keep the first rows above the fixed chips. */
-@media (max-height: 900px) {
-  .sb-home .buddy { width: 80px; height: 80px; }
-  .sb-home { gap: var(--sb-space-sm); padding-top: var(--sb-space-md); padding-bottom: var(--sb-space-sm); }
-}
 
-/* Assumption mode (UX 05): a small pill above the ask bar, inside Streamlit's bottom container. */
-:root { --sb-bar-h: 176px; }
-.st-key-assumption-mode { margin-bottom: calc(-1 * var(--sb-space-xs)); }
-/* The label carries its own chevron, so Streamlit's built-in one is hidden. */
-.st-key-assumption-mode [data-testid="stPopoverButton"] > :not(:first-child), .st-key-assumption-mode button [data-testid="stIconMaterial"] { display: none; }
-.st-key-assumption-mode button {
-  width: auto;
-  min-height: 32px;
-  padding: 0 var(--sb-space-md);
-  border-radius: var(--sb-radius-pill);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
 /* The chosen mode (the primary button) shows an accent border and fill, so it reads as current. */
 [data-testid="stPopoverBody"] .stButton button[kind="primary"] {
   font-weight: 700;
@@ -196,6 +283,9 @@
 /* Streamlit's markdown block pulls its bottom edge up 16px; room below a last card or button in a reply. */
 [data-testid="stChatMessage"]:has(.sb-card, [data-testid="stButton"]) { padding-bottom: var(--sb-space-lg); }
 
+/* Every slider: Streamlit lifts the track by half its height but centres the thumb on the unlifted line, so the
+   thumb sat below the track. Without the lift both share one centre line. */
+[data-testid="stSlider"] [role="group"] > [data-orientation] > :first-child { transform: none; }
 /* Assumption level slider: three stops always visible, end names shown without hover. */
 .st-key-assumption-level [data-testid="stSliderTickBar"] { opacity: 1; }
 .st-key-assumption-level [role="group"] > [data-orientation] > :first-child { position: relative; }
@@ -225,3 +315,59 @@
 [class*="st-key-tile-"] button { opacity: 0; cursor: pointer; }
 [data-testid="stColumn"]:has([class*="st-key-tile-"] button:hover) .sb-tile { border-color: var(--sb-accent); }
 [data-testid="stColumn"]:has([class*="st-key-tile-"] button:focus-visible) .sb-tile { outline: 2px solid var(--sb-accent); outline-offset: 2px; }
+
+/* Loading screen: Buddy thinking and one line, centred, while the first page data loads. */
+.sb-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sb-space-sm);
+  min-height: 70dvh;
+  color: var(--sb-muted);
+  font-size: var(--sb-size-compact-text);
+}
+.sb-loading .buddy { width: var(--sb-size-mascot); height: auto; }
+.sb-loading p { margin: 0; }
+
+/* Choose → deal handoff: "This one" sits above the tile's tap target; the confirm choices stack like the
+   suggestion rows, with the deal words in the saving colour. */
+[class*="st-key-pick-m"] { position: relative; z-index: 2; }
+.st-key-pick-confirm { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sb-space-xs); }
+.st-key-pick-confirm button { justify-content: flex-start; text-align: left; }
+.st-key-pick-yes strong { color: var(--sb-saving); }
+
+/* A search in progress: Buddy thinking and what runs on one line, the ready results as compact rows. */
+.sb-progress { display: flex; align-items: center; gap: var(--sb-space-xs); color: var(--sb-muted); font-size: var(--sb-size-compact-text); }
+.sb-progress .buddy { width: 1.75rem; height: auto; flex: none; }
+.sb-partial { display: grid; gap: var(--sb-space-xs); }
+.sb-partial__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sb-space-sm);
+  padding: var(--sb-size-pad-compact);
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-radius-control);
+  background: var(--sb-surface);
+  font-size: var(--sb-size-compact-text);
+  font-variant-numeric: tabular-nums;
+}
+.sb-partial__row span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sb-partial__row span:last-child { flex: none; color: var(--sb-saving); font-weight: 600; }
+.st-key-search-more [data-testid="stCaptionContainer"] { color: var(--sb-muted); }
+
+/* Settings the agent touched: Buddy's mark on the list's heading; a pending suggestion is a faint chip. */
+.sb-agent-mark { display: inline-flex; margin-left: var(--sb-space-xs); vertical-align: middle; }
+.sb-agent-mark .buddy { width: 0.9rem; height: auto; }
+.sb-suggested {
+  display: inline-block;
+  padding: var(--sb-size-pad-compact);
+  border: 1px dashed var(--sb-line);
+  border-radius: var(--sb-radius-control);
+  color: var(--sb-muted);
+  font-size: var(--sb-size-compact-text);
+}
+[class*="st-key-settings-chips-"] { flex-wrap: wrap; gap: var(--sb-space-xs); }
+[class*="st-key-settings-add-row-"] { flex-wrap: nowrap; gap: var(--sb-space-xs); }
+[class*="st-key-setting-suggest-"] { display: grid; gap: var(--sb-space-xs); }
+[class*="st-key-setting-change-"] [data-testid="stCaptionContainer"] { color: var(--sb-muted); }

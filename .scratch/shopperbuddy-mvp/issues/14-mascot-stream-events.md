@@ -4,7 +4,7 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-human
+**Status:** done (tests/test_mascot_feed.py)
 
 Built on branch `feat/buddy` (owner approved the gaps); waits for review and landing.
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent (partly built on branch `feat/flow-screens` on the sample catalog: `discover` tool, compare grid with one-line reasons and best fit, honest reply when nothing matches. Still open: adding or dropping a metric mid-conversation, hand-off to Deal search)
+**Status:** done (tests/test_discovery_followups.py)
 
 - [ ] Default metrics list lives in config
 - [ ] Tool `search_products` is used

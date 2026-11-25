@@ -30,16 +30,21 @@ from shopperbuddy.catalog import Catalog, CatalogOffer
 
 
 class PriceSource(Protocol):
-    name: str
-    outside: bool
+    @property
+    def name(self) -> str: ...
+    @property
+    def outside(self) -> bool: ...
 
     def offers(self, product_id: str) -> Sequence[CatalogOffer]: ...
 
 
 class BenefitSource(Protocol):
-    name: str
-    outside: bool
-    open_to_all: bool  # a deal or cashback portal anyone can use; else the shopper must hold it
+    @property
+    def name(self) -> str: ...
+    @property
+    def outside(self) -> bool: ...
+    @property
+    def open_to_all(self) -> bool: ...  # a deal or cashback portal anyone can use; else held only
 
     def benefits_at(self, shop: str) -> Sequence[pricing.Benefit]: ...
 
@@ -159,12 +164,12 @@ def staged_search(
         if not complete:
             break
         report(f"Checking benefits for {shop}…")
-        for source in benefit_sources:
-            if not charge(source):
+        for giver in benefit_sources:
+            if not charge(giver):
                 complete = False
                 break
-            into = open_benefits if source.open_to_all else held_benefits
-            into.update((b.id, b) for b in source.benefits_at(shop))
+            into = open_benefits if giver.open_to_all else held_benefits
+            into.update((b.id, b) for b in giver.benefits_at(shop))
 
     report("Working out the totals")
     options = pricing.rank_ways_to_buy(

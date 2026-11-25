@@ -4,7 +4,7 @@
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** done (tests/test_assumption.py)
 
 - [ ] Assumption level stored in the profile, set via API and slider
 - [ ] Inference below the level triggers one quick question with choices (LangGraph interrupt)

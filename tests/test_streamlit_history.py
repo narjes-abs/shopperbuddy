@@ -1,4 +1,4 @@
-"""UX 03: the All chats page (view=history), reached from Home and from the conversation menu."""
+"""The History tab (view=history): every chat but the last active one, which Home shows."""
 
 from __future__ import annotations
 
@@ -42,60 +42,54 @@ def open_history(api_url: str, monkeypatch: pytest.MonkeyPatch, **params: str) -
     return at.run()
 
 
-def test_home_shows_three_rows_and_all_chats_which_lists_all_four_newest_first(
+def test_home_shows_the_last_chat_and_the_history_tab_lists_the_others_newest_first(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seed(api_url, monkeypatch, ["first q", "second q", "third q", "fourth q"])
     home = run_app(api_url, monkeypatch)
-    assert len(continue_rows(home)) == 3
-    page = click(home, "All chats")
+    assert len(continue_rows(home)) == 1 and "Fourth q" in continue_rows(home)[0]
+    assert not [b for b in home.button if b.label == "All chats"]
+    page = click(home, "History")
+    assert page.query_params["view"] == "history"
     listed = rows(page)
-    assert len(listed) == 4
-    assert [next(t for t in ("fourth q", "third q", "second q", "first q") if t in row) for row in listed] == [
-        "fourth q",
-        "third q",
-        "second q",
-        "first q",
+    assert [next(t for t in ("Third q", "Second q", "First q") if t in row) for row in listed] == [
+        "Third q",
+        "Second q",
+        "First q",
     ]
+
+
+def test_history_lists_one_row_per_title() -> None:
+    from continue_view import clean_title, distinct_by_title
+
+    items = [{"title": t} for t in ("Cheaper alternatives", "cheaper  alternatives", "Other")]
+    assert [i["title"] for i in distinct_by_title(items)] == ["Cheaper alternatives", "Other"]
+    assert clean_title("help me compare noise cancelling headphones for long flights") == "Help me compare noise cancelling…"
 
 
 def test_clicking_a_row_opens_that_conversation(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     ids = seed(api_url, monkeypatch, ["alpha q", "beta q"])
     page = open_history(api_url, monkeypatch)
-    row = next(b for b in page.button if "alpha q" in str(b.label) and str(b.key).startswith("history-row-"))
+    row = next(b for b in page.button if "Alpha q" in str(b.label) and str(b.key).startswith("history-row-"))
     at = row.click().run()
     assert at.query_params["view"] == "chat"
     assert at.query_params["c"] == ids[0]
     assert "alpha q" in page_text(at)
 
 
-def test_back_from_home_entry_shows_home(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_home_tab_from_history_shows_home(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     seed(api_url, monkeypatch, ["only q"])
-    page = click(run_app(api_url, monkeypatch), "All chats")
-    at = click(page, "←")
+    at = click(open_history(api_url, monkeypatch), "Home")
     assert "What are you shopping for today?" in page_text(at)
     assert "view" not in at.query_params
 
 
-def test_back_from_the_conversation_menu_shows_that_conversation(
-    api_url: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_conversation_has_no_menu_button(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     at = run_app(api_url, monkeypatch).chat_input[0].set_value("menu q").run()
-    conversation = at.query_params["c"]
-    page = click(at, "All chats")
+    assert not [b for b in at.button if str(b.key).startswith("menu-")]
+    assert "⋮" not in [str(b.label) for b in at.button]
+    page = next(b for b in at.button if b.key == "tab-history").click().run()
     assert page.query_params["view"] == "history"
-    back = click(page, "←")
-    assert back.query_params["c"] == conversation
-    assert back.query_params["view"] == "chat"
-    assert "menu q" in page_text(back)
-
-
-def test_menu_lists_all_chats_between_new_chat_and_settings(
-    api_url: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    at = run_app(api_url, monkeypatch).chat_input[0].set_value("order q").run()
-    labels = [str(b.label) for b in at.button]
-    assert labels.index("New chat") + 1 == labels.index("All chats") == labels.index("Settings") - 1
 
 
 def test_new_chat_on_the_page_shows_home(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -117,7 +111,7 @@ def test_history_with_no_conversation_shows_the_empty_line_and_no_row(
 def test_history_page_draws_html_in_a_title_as_text(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    seed(api_url, monkeypatch, ["<b>bold</b> & <script>x</script>"])
+    seed(api_url, monkeypatch, ["<b>bold</b> & <script>x</script>", "newest q"])
     at = open_history(api_url, monkeypatch)
     assert len(rows(at)) == 1
     assert "<script>" not in page_text(at).replace("\\<script\\>", "")
@@ -149,16 +143,17 @@ def test_history_with_a_conversation_shows_no_empty_state_buddy(
 
     list(ApiClient(api_url).send("one", "hello"))
     at = open_history(api_url, monkeypatch)
+    assert "No other chats yet. Your last chat is on Home." in page_text(at)
     assert EMPTY_LINE not in page_text(at)
     assert 'class="buddy buddy--idle"' not in page_text(at)
 
 
-def test_all_chats_title_uses_the_page_header_class_so_it_sits_level_with_the_back_arrow(
+def test_history_title_uses_the_page_header_class(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = open_history(api_url, monkeypatch)
     html = [m.value for m in at.markdown]
-    assert '<div class="sb-header sb-header--page">All chats</div>' in html
+    assert '<div class="sb-header sb-header--page">History</div>' in html
 
 
 def test_assistant_bubble_keeps_room_below_a_last_card() -> None:

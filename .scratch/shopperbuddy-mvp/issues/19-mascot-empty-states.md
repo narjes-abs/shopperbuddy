@@ -4,7 +4,7 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done (tests/test_streamlit_history.py, tests/test_streamlit_app.py)
 
 - [x] API down shows `render(MascotState.OOPS, 120)` under the error box
 - [x] A Discovery or Deal search with no match shows Oops next to the "not in the catalog" text (live turn: the reply avatar goes Oops on a `none` result, `TurnFeed`; a reloaded reply has no stored `none` card, so it rests as Idle)

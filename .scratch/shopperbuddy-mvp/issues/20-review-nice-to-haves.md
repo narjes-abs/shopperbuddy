@@ -4,7 +4,7 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done (tests/test_config.py, tests/test_streamlit_app.py)
 
 - [ ] N1: a bad `[pricing]` value (not a number, or a negative share) is rejected with an error that names the setting (`src/shopperbuddy/config.py`), with tests at the edges (0, negative, text)
 - [x] N2: glossary entries for Saving, Big saving and Mascot state (done in F0, together with the UX spec terms)

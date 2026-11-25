@@ -45,14 +45,18 @@ def test_a_tap_on_a_compare_tile_opens_that_products_page(
     assert at.query_params["view"] == "product" and "How the total is made" in page_text(at)
 
 
-def test_settings_in_the_menu_opens_dialog_with_benefits_and_no_slider(
+def test_the_settings_tab_lists_only_the_shoppers_own_entries_and_no_slider(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = click(chat_page(api_url, monkeypatch), "Settings")
     assert not at.exception
-    assert not at.slider
-    assert "1 = Ask me more · 5 = Assume more" not in " ".join(c.value for c in at.caption)
-    assert "Student discount" in [c.label for c in at.checkbox]
+    assert not at.slider and not at.checkbox  # no catalog list of shop offers
+    text = " ".join(str(m.value) for m in at.markdown)
+    for heading in ("Banks", "Memberships and cards", "Contracts"):
+        assert f'<div class="sb-section">{heading}</div>' in text
+    assert [t.placeholder for t in at.text_input if str(t.key).startswith("settings-new-")] == [
+        "e.g. Revolut", "e.g. PAYBACK, Amazon Prime", "e.g. Telekom mobile",
+    ]
     assert "Demo: scripted answers on sample data" in " ".join(c.value for c in at.caption)
 
 
@@ -72,20 +76,22 @@ def settings_app(api_url: str, monkeypatch: pytest.MonkeyPatch) -> AppTest:
     return AppTest.from_function(settings_body, default_timeout=30).run()
 
 
-def test_save_with_student_discount_then_forget(
-    api_url: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    at = settings_app(api_url, monkeypatch)
-    next(c for c in at.checkbox if c.label == "Student discount").check()
+def add_entry(at: AppTest, key: str, text: str) -> AppTest:
+    at = next(t for t in at.text_input if t.key == f"settings-new-{key}").set_value(text).run()
+    return next(b for b in at.button if b.key == f"settings-add-{key}").click().run()
+
+
+def test_add_waits_for_save_then_a_chip_removes_it(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    at = add_entry(settings_app(api_url, monkeypatch), "bank_providers", "Revolut")
+    assert "Revolut ✕" in [b.label for b in at.button]
+    assert "Unsaved changes" in " ".join(c.value for c in at.caption)
+    assert httpx.get(f"{api_url}/profile").json()["bank_providers"] == []
     at = click(at, "Save")
-    saved = httpx.get(f"{api_url}/profile").json()
-    assert saved["held_benefit_ids"] == ["soundshop-student"]
-    # Review R1: a discount saved in Settings counts as answered, so it is not asked again.
-    assert saved["benefits_answered"] is True
-    assert "Student discount" not in [c.label for c in at.checkbox]
-    at = click(at, "Forget Student discount")
-    profile = httpx.get(f"{api_url}/profile").json()
-    assert profile["held_benefit_ids"] == [] and profile["benefits_answered"] is False
+    assert httpx.get(f"{api_url}/profile").json()["bank_providers"] == ["Revolut"]
+    assert next(b for b in at.button if b.key == "settings-save").disabled
+    at = click(at, "Revolut ✕")
+    at = click(at, "Save")
+    assert httpx.get(f"{api_url}/profile").json()["bank_providers"] == []
 
 
 @pytest.mark.parametrize("level", [1, 3, 5])
@@ -93,11 +99,11 @@ def test_save_leaves_the_assumption_level_unchanged(
     api_url: str, monkeypatch: pytest.MonkeyPatch, level: int
 ) -> None:
     httpx.put(f"{api_url}/profile", json={"assumption_level": level}).raise_for_status()
-    at = settings_app(api_url, monkeypatch)
+    at = add_entry(settings_app(api_url, monkeypatch), "memberships", "PAYBACK")
     assert not at.slider
-    next(c for c in at.checkbox if c.label == "Student discount").check()
     click(at, "Save")
-    assert httpx.get(f"{api_url}/profile").json()["assumption_level"] == level
+    profile = httpx.get(f"{api_url}/profile").json()
+    assert profile["assumption_level"] == level and profile["memberships"] == ["PAYBACK"]
 
 
 def test_breakdown_html_signs_amounts_and_escapes() -> None:
@@ -119,20 +125,9 @@ def _api_down(self: object, **fields: object) -> dict[str, object]:
 def test_save_with_the_api_down_shows_the_friendly_error(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    at = settings_app(api_url, monkeypatch)
+    at = add_entry(settings_app(api_url, monkeypatch), "contracts", "Telekom mobile")
     monkeypatch.setattr("api_client.ApiClient.put_profile", _api_down)
     at = click(at, "Save")
-    assert not at.exception
-    assert any("scripts/dev.sh" in e.value for e in at.error)
-
-
-def test_forget_with_the_api_down_shows_the_friendly_error(
-    api_url: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    httpx.put(f"{api_url}/profile", json={"held_benefit_ids": ["soundshop-student"]})
-    at = settings_app(api_url, monkeypatch)
-    monkeypatch.setattr("api_client.ApiClient.put_profile", _api_down)
-    at = click(at, "Forget Student discount")
     assert not at.exception
     assert any("scripts/dev.sh" in e.value for e in at.error)
 

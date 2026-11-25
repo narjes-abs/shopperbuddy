@@ -1,4 +1,4 @@
-"""Home's "Continue" list: pure text helpers (the page draws the buttons)."""
+"""Conversation rows (Home's last chat, the History tab): pure text helpers (the page draws the buttons)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,32 @@ from typing import Any
 
 from cards_view import ago, day_month, md_escape, money
 
-MAX_ROWS = 3
+MAX_ROWS = 1  # Home shows the last active chat; the rest are on the History tab
+TITLE_LIMIT = 40
+
+
+def clean_title(title: str, limit: int = TITLE_LIMIT) -> str:
+    """One line of whole words, starting with a capital: spacing collapsed, cut after the last word that fits,
+    then "…"."""
+    text = " ".join(title.split())
+    text = text[:1].upper() + text[1:]
+    if len(text) <= limit:
+        return text
+    head = text[: limit + 1]
+    cut = head.rsplit(" ", 1)[0] if " " in head else text[:limit]
+    return cut.rstrip(" ,.;:-") + "…"
+
+
+def distinct_by_title(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The newest conversation per title (case and spacing ignored); `items` come newest first."""
+    seen: set[str] = set()
+    kept = []
+    for item in items:
+        key = " ".join(item["title"].split()).casefold()
+        if key not in seen:
+            seen.add(key)
+            kept.append(item)
+    return kept
 
 
 def result_line(result: dict[str, Any] | None) -> str:
@@ -22,7 +47,7 @@ def result_line(result: dict[str, Any] | None) -> str:
 
 def row_label(item: dict[str, Any], now: datetime) -> str:
     """The Markdown label of one conversation row: bold title, result line, how long ago."""
-    title = md_escape(item["title"])
+    title = md_escape(clean_title(item["title"]))
     result = md_escape(result_line(item["last_result"]))
     when = ago(now, datetime.fromisoformat(item["updated_at"]))
     return "\n\n".join(part for part in (f"**{title}**", result, f":gray[{when}]") if part)

@@ -13,9 +13,9 @@ PENDING_KEY = "pending_text"  # a message waiting to be sent on the next run
 ASKED_KEY = "asked_about"  # {"c", "kind", "id", "name"}: the conversation a product page started
 PRODUCT_ID = re.compile(r"[a-z0-9-]{1,64}")  # as the API's GET /products/{id}
 TREND_ID = re.compile(r"[A-Za-z0-9:_-]{1,96}")  # a trend card id, e.g. live:<source>:<hash>
-FROM_VIEWS = ("home", "chat", "history")
+FROM_VIEWS = ("home", "chat", "history", "offers", "settings")
 
-View = Literal["home", "chat", "history", "product", "trend", "onboarding"]
+View = Literal["home", "chat", "history", "offers", "settings", "product", "trend", "onboarding"]
 
 
 def route(params: Mapping[str, str], has_history: bool = False, onboarding_seen: bool = True) -> View:
@@ -26,8 +26,8 @@ def route(params: Mapping[str, str], has_history: bool = False, onboarding_seen:
     """
     if not onboarding_seen:
         return "onboarding"
-    if params.get("view") == "history":
-        return "history"
+    if (tab := params.get("view")) in ("history", "offers", "settings"):
+        return tab  # type: ignore[return-value]
     if params.get("view") == "trend":
         return "trend" if TREND_ID.fullmatch(params.get("t", "")) else "home"
     if params.get("view") == "product":
@@ -39,14 +39,6 @@ def route(params: Mapping[str, str], has_history: bool = False, onboarding_seen:
     if view == "chat" or (view is None and has_history):
         return "chat"
     return "home"
-
-
-PERSON_MARK = "👤"
-
-
-def avatar_label(display_name: str | None) -> str:
-    """The Home avatar: the name's first letter, upper-cased, or a plain person mark."""
-    return display_name[0].upper() if display_name else PERSON_MARK
 
 
 def greeting_html(display_name: str | None) -> str:

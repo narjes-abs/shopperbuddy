@@ -147,11 +147,13 @@ def test_an_unknown_offer_goes_home(api_url: str, monkeypatch: pytest.MonkeyPatc
 def test_a_tap_on_a_trend_card_opens_the_page(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ApiClient, "trends", lambda self: trend_body([live_card()]))
     monkeypatch.setattr(ApiClient, "trend", lambda self, trend_id: live_card())
-    at = run_app(api_url, monkeypatch)
-    at = next(b for b in at.button if b.key == f"tile-trend-{CARD_ID}").click().run()
+    monkeypatch.setenv("SHOPPERBUDDY_API_URL", api_url)
+    offers = AppTest.from_file(APP, default_timeout=30)
+    offers.query_params["view"] = "offers"
+    at = next(b for b in offers.run().button if b.key == f"tile-trend-{CARD_ID}").click().run()
     assert at.query_params["view"] == "trend"
     assert at.query_params["t"] == CARD_ID
-    assert at.query_params["from"] == "home"
+    assert at.query_params["from"] == "offers"
     assert "price, delivery not included" in page_text(at)
 
 

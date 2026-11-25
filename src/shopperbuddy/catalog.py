@@ -93,7 +93,28 @@ def _benefit(raw: dict[str, Any]) -> pricing.Benefit:
         amount=Decimal(raw.get("amount", "0")),
         rate=Decimal(raw.get("rate", "0")),
         point_value=Decimal(raw.get("point_value", "0")),
+        partners=frozenset(raw.get("partners", [])),
     )
+
+
+CURRENCY_SIGN = {"EUR": "€"}
+
+
+def benefit_label(benefit: pricing.Benefit, currency: str) -> str:
+    """Where it counts and what it gives, from the data: "ShoeBox club coupon · €5 off"."""
+    sign = CURRENCY_SIGN.get(currency, f"{currency} ")
+    if benefit.kind == "coupon":
+        gives = f"{sign}{benefit.amount.normalize():f} off"
+    elif benefit.kind == "cashback":
+        gives = f"{(benefit.rate * 100).normalize():f}% back"
+    else:
+        point = "point" if benefit.rate == 1 else "points"
+        gives = f"{benefit.rate.normalize():f} {point} per {sign}1"
+    if benefit.partners:
+        return f"{benefit.name} · {gives} at {', '.join(sorted(benefit.partners))}"
+    if benefit.shop is None:
+        return f"{benefit.name} · {gives}"
+    return f"{benefit.shop} {benefit.name[:1].lower()}{benefit.name[1:]} · {gives}"
 
 
 @cache

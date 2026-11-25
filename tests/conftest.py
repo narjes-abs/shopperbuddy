@@ -25,6 +25,16 @@ from shopperbuddy.config import ModelChoice, Settings
 from shopperbuddy.tracing import uninstall_log_redaction
 
 
+@pytest.fixture(autouse=True)
+def empty_page_cache() -> Iterator[None]:
+    """The client's page data cache lives in the process; every test starts with it empty."""
+    import data_cache
+
+    data_cache.clear()
+    yield
+    data_cache.clear()
+
+
 @pytest.fixture
 def panel_api_url(tmp_path: Path) -> Iterator[str]:
     """A test API with `[developer] panel = true` and three choices: `pass-model` passes the

@@ -4,7 +4,7 @@
 
 **Blocked by:** UX 13 (trend grid on Home)
 
-**Status:** ready-for-agent
+**Status:** ready-for-agent (Still open: trending grid is not on Home, it lives on the Worth a look tab; Buddy-above-grid placement and the failed-load rule are not built)
 
 Choice decided 2026-11-22 (`.scratch/shopperbuddy-ux/decisions.md`): Buddy stays above the grid; Greet, then Idle; never Oops for the optional section.
 

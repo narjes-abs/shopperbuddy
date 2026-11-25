@@ -4,7 +4,7 @@
 
 **Blocked by:** 05, 07
 
-**Status:** ready-for-agent
+**Status:** done (tests/test_memory.py)
 
 - [ ] Tools `recall` and `remember` take scope and confidence
 - [ ] Long-term memory stored in the app SQLite file

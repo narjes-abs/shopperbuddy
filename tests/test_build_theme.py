@@ -25,7 +25,7 @@ def test_config_has_calm_mint_light_and_dark_colours() -> None:
     assert config["theme"]["light"]["secondaryBackgroundColor"] == "#ffffff"
     assert config["theme"]["light"]["borderColor"] == "#dbe7e2"
     assert config["theme"]["dark"]["linkColor"] == "#4cc79f"
-    assert config["theme"]["baseRadius"] == "16px"
+    assert config["theme"]["baseRadius"] == "12px"
     assert config["theme"]["font"] == "sans-serif"
 
 

@@ -39,7 +39,7 @@ def render_control(client: ApiClient) -> None:
         current = mode_for(client.get_profile()["assumption_level"])
     except httpx.HTTPError:
         return
-    with st.popover(f"{FACE} ⌄", key="assumption-mode", help="How much I ask"):
+    with st.popover(FACE, key="assumption-mode"):
         # No widget key: the slider follows the stored level each run instead of keeping its own state.
         with st.container(key="assumption-level"):
             chosen = st.select_slider(LINES[current], options=list(LINES), value=current)

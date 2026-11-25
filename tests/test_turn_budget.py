@@ -48,7 +48,8 @@ def names(events: Events) -> list[str]:
 
 def final_of(events: Events) -> dict[str, Any]:
     assert names(events)[-1] == "final"
-    return events[-1][1]
+    final: dict[str, Any] = events[-1][1]
+    return final
 
 
 def no_question_profile(client: TestClient) -> None:

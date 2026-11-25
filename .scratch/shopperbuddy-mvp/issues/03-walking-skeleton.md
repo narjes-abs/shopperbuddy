@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent (built on branch `feat/first-demo`, reviewed ready; closes when that branch lands)
+**Status:** done (tests/test_api.py, tests/test_streamlit_app.py)
 
 - [x] Python 3.12 project managed with `uv`; `.env.example` lists key names only
 - [x] Config file holds model name, prompts and iteration limit

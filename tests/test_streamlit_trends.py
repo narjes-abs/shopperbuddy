@@ -1,4 +1,4 @@
-"""UX 13: "Worth a look today" on Home. Pure helpers, then AppTest through the live test API."""
+"""UX 13: "Worth a look today", now on its own tab (view=offers). Pure helpers, then AppTest through the live test API."""
 
 from __future__ import annotations
 
@@ -12,6 +12,14 @@ from streamlit.testing.v1 import AppTest
 from api_client import ApiClient
 from product_card import from_trend_card, product_card_html, reasons_to_chips
 from test_streamlit_app import APP, page_text, run_app
+
+
+def run_offers(api_url: str, monkeypatch: pytest.MonkeyPatch) -> AppTest:
+    """The Worth a look tab."""
+    monkeypatch.setenv("SHOPPERBUDDY_API_URL", api_url)
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.query_params["view"] = "offers"
+    return at.run()
 from trends_view import section_marks
 
 SENNHEISER = [
@@ -144,7 +152,7 @@ def trend_buttons(at: AppTest) -> list[str]:
 
 
 def test_home_shows_the_section_with_three_cards_in_order(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    at = run_app(api_url, monkeypatch)
+    at = run_offers(api_url, monkeypatch)
     assert not at.exception
     text = page_text(at)
     assert "Worth a look today" in text
@@ -158,19 +166,19 @@ def test_home_shows_the_section_with_three_cards_in_order(api_url: str, monkeypa
 
 
 def test_the_sennheiser_card_shows_amount_shop_date_and_saving(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    text = page_text(run_app(api_url, monkeypatch))
+    text = page_text(run_offers(api_url, monkeypatch))
     for expected in ("€238.99", "AudioHub", "price from 20 Nov", "€30.01 less than the next shop"):
         assert expected in text
 
 
-def test_a_tap_opens_the_product_page_and_back_returns_home(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    at = run_app(api_url, monkeypatch)
+def test_a_tap_opens_the_product_page_and_back_returns_to_the_tab(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    at = run_offers(api_url, monkeypatch)
     at = next(b for b in at.button if b.key == "tile-trend-sample:sennheiser-momentum-4").click().run()
     assert at.query_params["view"] == "product"
     assert at.query_params["p"] == "sennheiser-momentum-4"
-    assert at.query_params["from"] == "home"
+    assert at.query_params["from"] == "offers"
     at = next(b for b in at.button if b.key == "nav-back").click().run()
-    assert "What are you shopping for today?" in page_text(at)
+    assert at.query_params["view"] == "offers" and "Worth a look today" in page_text(at)
 
 
 def test_a_failing_trends_call_hides_the_section_and_keeps_the_rest(
@@ -198,7 +206,7 @@ def test_a_card_of_an_unknown_kind_has_no_button_and_a_link_for_https(
         source={"id": "x", "name": "X", "url": "https://example.com/deal", "fetched_at": None},
     )
     monkeypatch.setattr(ApiClient, "trends", lambda self: body(cards=[odd, card()]))
-    at = run_app(api_url, monkeypatch)
+    at = run_offers(api_url, monkeypatch)
     assert "Odd offer" in page_text(at)
     assert trend_buttons(at) == ["tile-trend-sample:sennheiser-momentum-4"]
 
@@ -206,7 +214,7 @@ def test_a_card_of_an_unknown_kind_has_no_button_and_a_link_for_https(
 def test_six_cards_one_button_each(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     many = [card(id=f"sample:p{i}", title=f"P{i}", target={"kind": "product", "id": f"p{i}"}) for i in range(7)]
     monkeypatch.setattr(ApiClient, "trends", lambda self: body(cards=many))
-    assert len(trend_buttons(run_app(api_url, monkeypatch))) == 6
+    assert len(trend_buttons(run_offers(api_url, monkeypatch))) == 6
 
 
 # --- MVP 17: Buddy above the grid ---------------------------------------------------
@@ -216,14 +224,14 @@ def home_html(at: AppTest) -> str:
     return "".join(str(m.value) for m in at.markdown if "sb-home" in str(m.value))
 
 
-def test_buddy_greets_above_the_trend_grid_and_the_runtime_rests_in_idle(
+def test_buddy_greets_on_home_which_has_no_trend_grid_and_the_runtime_rests_in_idle(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = run_app(api_url, monkeypatch)
     page = " ".join(str(m.value) for m in at.markdown)
     assert 'class="buddy buddy--greet"' in home_html(at) and "data-buddy-live" in home_html(at)
     assert 'width="120"' in home_html(at)
-    assert page.index("buddy--greet") < page.index("Worth a look today")
+    assert "Worth a look today" not in page
     runtime = "".join(str(getattr(e, "value", "")) for e in at.get("html"))
     assert '.set(["idle","greet"])' in runtime.replace(" ", "")
 
@@ -239,7 +247,7 @@ def test_a_failed_trend_load_never_shows_oops(api_url: str, monkeypatch: pytest.
 def test_the_whole_card_is_the_tap_target_named_for_its_product(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    at = run_app(api_url, monkeypatch)
+    at = run_offers(api_url, monkeypatch)
     labels = {str(b.key): b.label for b in at.button if str(b.key).startswith("tile-trend-")}
     assert labels["tile-trend-sample:sennheiser-momentum-4"] == "Open Sennheiser Momentum 4"
     assert all("Details" not in label for label in labels.values())
@@ -248,6 +256,6 @@ def test_the_whole_card_is_the_tap_target_named_for_its_product(
 def test_a_card_title_is_shown_as_typed_in_its_tap_target(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     odd = card(title="*Big* $5 deal")
     monkeypatch.setattr(ApiClient, "trends", lambda self: body(cards=[odd]))
-    at = run_app(api_url, monkeypatch)
+    at = run_offers(api_url, monkeypatch)
     (button,) = (b for b in at.button if str(b.key).startswith("tile-trend-"))
     assert button.label == r"Open \*Big\* \$5 deal"

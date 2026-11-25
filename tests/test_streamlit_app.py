@@ -48,22 +48,21 @@ def test_chat_input_shows_message_and_streamed_reply(
     assert "What are you shopping for today?" not in text
 
 
-def test_chip_sends_exactly_its_text_like_chat_input(
-    api_url: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_chip_fills_the_ask_bar_and_sends_nothing(api_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     at = run_app(api_url, monkeypatch)
-    at = next(b for b in at.button if b.key == "chip-deal-sennheiser-momentum-4").click().run()  # gitleaks:allow (button key, not a secret)
+    at = next(b for b in at.button if b.key == "chip-deal").click().run()
     assert not at.exception
-    assert len(at.chat_message) == 2
-    assert CHIPS[0] in page_text(at)
-    assert at.query_params["view"] == "chat"
+    assert len(at.chat_message) == 0 and "view" not in at.query_params
+    script = "".join(str(getattr(e, "value", "")) for e in at.get("html"))
+    assert '"Find the best deal for "' in script and "setSelectionRange" in script
 
 
-def test_help_me_choose_headphones_chip_opens_a_conversation_with_four_tiles(
+def test_finishing_the_choose_starter_opens_a_conversation_with_four_tiles(
     api_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at = run_app(api_url, monkeypatch)
-    at = next(b for b in at.button if b.label == "Help me choose headphones").click().run()
+    at = next(b for b in at.button if b.key == "chip-choose").click().run()
+    at = at.chat_input[0].set_value("Help me choose headphones").run()
     assert "Help me choose headphones" in page_text(at)
     assert page_text(at).count('class="sb-tile') == 4
     assert at.query_params["view"] == "chat"
@@ -75,10 +74,8 @@ def button_labels(at: AppTest) -> list[str]:
 
 SONY = "Best price for Sony WH-1000XM5"
 CHIPS = [
-    "Best price for Sennheiser Momentum 4",
-    "Help me choose headphones",
-    "Help me choose laptops",
-    "Help me choose running shoes",
+    "Help me **choose a product** …",
+    "Find the **best deal** for …",
 ]
 
 
@@ -155,7 +152,9 @@ def test_answered_question_has_no_buttons_after_reload(
     reloaded = run_app(api_url, monkeypatch, at.query_params["c"])
     assert "Do you have one of these discounts?" in page_text(reloaded)
     # No choice buttons; what remains is the header (back, menu) and the deal card's details button.
-    assert button_labels(reloaded) == ["←", "New chat", "All chats", "Settings", "How is this calculated? ›"]
+    assert button_labels(reloaded) == [
+        "←", "How is this calculated? ›", "Home", "History", "Worth a look", "Settings"
+    ]
 
 
 def test_reload_with_same_conversation_id_keeps_history(

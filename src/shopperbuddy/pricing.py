@@ -35,7 +35,8 @@ class Offer:
 class Benefit:
     """A deal or an account benefit that can lower the total cost.
 
-    `shop` is the shop it applies at; None means every shop (a card's points). A coupon takes `amount` off the price.
+    `shop` is the shop it applies at; None means every shop (a card's points). `partners`, when given, are the
+    only shops it applies at (a loyalty program such as PAYBACK). A coupon takes `amount` off the price.
     Cashback pays back `rate` (0.05 is 5%) of the price after coupons, without
     shipping. Points earn `rate` points per 1.00 of that same amount, whole
     points only, each worth `point_value`.
@@ -48,6 +49,13 @@ class Benefit:
     amount: Decimal = Decimal("0")
     rate: Decimal = Decimal("0")
     point_value: Decimal = Decimal("0")
+    partners: frozenset[str] = frozenset()
+
+    def applies_at(self, shop: str) -> bool:
+        """At a partner shop, else at its own shop, or anywhere when it names no shop."""
+        if self.partners:
+            return shop in self.partners
+        return self.shop is None or self.shop == shop
 
 
 @dataclass(frozen=True)
@@ -123,7 +131,7 @@ def _best_option(
     stacking_rules: Mapping[str, StackingRule],
 ) -> PricedOption:
     """Cheapest confirmed combination; flag it if an unconfirmed one is cheaper."""
-    candidates = [b for b in benefits if b.shop in (None, offer.shop)]
+    candidates = [b for b in benefits if b.applies_at(offer.shop)]
     # shortcut: tries all 2^n combinations, fine for the handful of benefits one
     # offer has; switch to pruning by stacking rules if n grows past ~15.
     best: PricedOption | None = None
