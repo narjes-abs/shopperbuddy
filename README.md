@@ -19,8 +19,6 @@ Terms in bold come from [`GLOSSARY.md`](GLOSSARY.md). Known limits and next impr
 - **Injection guard and switchable runners:** an NFKC-normalised injection guard, and Demo, OpenRouter or Claude CLI as the model runner.
 - **Next step, not built yet:** learning from user feedback ([`docs/reflection.md`](docs/reflection.md)).
 
-*Built as the Sprint 3 project of the Turing College AI Engineering course (November 2026).*
-
 ## How it works
 
 ![How ShopperBuddy works: six steps from the shopper's question to the saved card](docs/design/flow.png)
