@@ -6,6 +6,21 @@ ShopperBuddy is a shopping assistant. It helps a **Shopper** in two ways. **Deal
 
 Terms in bold come from [`GLOSSARY.md`](GLOSSARY.md). Known limits and next improvements are in [`docs/reflection.md`](docs/reflection.md).
 
+## Highlights
+
+- **Routed LangGraph agent:** a StateGraph routes each turn to a goal (deal, discover, advice, clarify) and runs an assistant and ToolNode loop with only that goal's tools.
+- **Human in the loop:** a tool pauses the graph with LangGraph `interrupt()` to ask a quick question, and the API resumes it with `Command(resume=...)`; a 1 to 5 assumption dial decides when to ask and when to assume.
+- **Scoped long-term memory:** SQLite facts with a profile, category or product scope and a confidence, through remember, recall and move tools; corrections re-scope a fact.
+- **Grounded, code-computed prices:** the model only picks tools; totals and discount stacking come from a tested pricing module, and the live-model tests fail on any invented price.
+- **Durable conversations:** an AsyncSqliteSaver checkpointer keeps conversations and pending questions across restarts.
+- **Polite web fetcher:** robots.txt (RFC 9309), TTL cache, per-source terms gate, SSRF and private-IP refusal and per-run request limits, used for live mydealz trends and CHECK24 lookups.
+- **Turn budget with streamed progress:** caps on tool calls, fetches, tool-output tokens and time, with progress streamed over SSE.
+- **PII-redacted tracing:** opt-in LangSmith tracing that redacts emails, phone numbers and key-like tokens before anything leaves the machine.
+- **Injection guard and switchable runners:** an NFKC-normalised injection guard, and Demo, OpenRouter or Claude CLI as the model runner.
+- **Next step, not built yet:** learning from user feedback ([`docs/reflection.md`](docs/reflection.md)).
+
+*Built as the Sprint 3 project of the Turing College AI Engineering course (November 2026).*
+
 ## How it works
 
 ![How ShopperBuddy works: six steps from the shopper's question to the saved card](docs/design/flow.png)
@@ -86,7 +101,7 @@ One turn is a LangGraph loop (`build_graph` in `src/shopperbuddy/agent.py`):
 1. Each `@tool` function's name, docstring and typed arguments become a JSON schema, bound to the model with `bind_tools`.
 2. The model answers with an `AIMessage` whose `tool_calls` name a tool and its arguments. It never runs code itself.
 3. LangGraph's `ToolNode` runs those calls and adds each result to the conversation as a `ToolMessage`.
-4. `tools_condition` checks the newest message: more `tool_calls` go back to `tools`, plain text ends the turn. The loop also ends early when the Turn budget is used up.
+4. Conditional edges (`after_reply` and `after_tools` in `agent.py`) check the newest message: more `tool_calls` go back to `tools`, plain text ends the turn, and a search that found nothing goes to general advice. The loop also ends early when the Turn budget is used up.
 
 Each call passes one wrapper in `agent.py`: it charges the call to the **Turn budget**, runs the security guard on the result, and streams it to the client. `remember` with low confidence pauses the run with a quick question (a LangGraph `interrupt`) and resumes on `POST /conversations/{id}/answer`. Any tool can be switched off in `[tools]` in `config/shopperbuddy.toml`. The Demo runner calls the same tools with fixed keyword rules, so tests and the demo need no model key.
 
@@ -167,8 +182,16 @@ All routes are in `src/shopperbuddy/api.py`.
 - `guard.py` refuses messages that try to override instructions or ask for the system prompt (422).
 - Tool results and remembered facts are untrusted. Steering phrases in tool results become `[removed]`. Facts reach the model as a separate data message, never inside the system prompt.
 - The model never writes a price. Product tools are read-only, and each goal sees only its tools.
-- Only `src/shopperbuddy/fetching.py` talks to outside sites, only during a trend refresh. It allows `https` GET only, refuses private addresses and obeys `robots.txt`.
+- Only `src/shopperbuddy/fetching.py` talks to outside sites, during a trend refresh or an open catalog lookup. It allows `https` GET only, refuses private addresses and obeys `robots.txt`.
 - The client escapes every string from the API before it draws it.
+
+## Limits
+
+- The catalog is a sample (3 categories, 10 products) and its cards say "Sample data". Live data covers the mydealz trend feed and CHECK24 lookups; a saved deal is reused for 24 hours.
+- One local user, no sign-in.
+- Memory needs a real model runner; the Demo model does not remember facts.
+- The injection guard is a phrase list, not a classifier. Redaction covers traces and logs, not what goes to the model provider.
+- The agent does not learn from feedback yet. More in [`docs/reflection.md`](docs/reflection.md).
 
 ## Tests and checks
 
@@ -192,7 +215,6 @@ UI colours come from `design/tokens.json`. To regenerate the theme files after y
 | File | What it holds |
 |---|---|
 | [`intent.md`](intent.md) | What is being built, requirements, grading, decisions |
-| [`135.md`](135.md) | The source brief. It wins on conflict. |
 | [`GLOSSARY.md`](GLOSSARY.md) | Domain terms used in code, tests and this README |
 | [`.scratch/`](.scratch/) | The specs (`shopperbuddy-mvp/`, `shopperbuddy-ux/`) and the ticket history, one file per ticket |
 | [`docs/adr/`](docs/adr/) | Decisions: API-first backend, price math in code, SSE format, model backends, live trend sources |

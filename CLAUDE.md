@@ -1,6 +1,6 @@
 ## Start here
 
-Read `intent.md` first: what is being built, requirements, grading, open decisions. Every skill should use it as the starting point. Source brief: `135.md` (wins on conflict).
+Read `intent.md` first: what is being built, requirements, grading, open decisions. Every skill should use it as the starting point. Source brief: the Sprint 3 course brief (not part of this repository).
 
 ## Hints
 
