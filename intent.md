@@ -2,7 +2,7 @@
 
 This file says what is being built, why, and what "done" means. Read it before changing anything in this repo. It does not describe how the code works; the code and README do that.
 
-Source of truth for the task: `135.md` (the Sprint 3 project brief). If this file and `135.md` disagree, `135.md` wins.
+Source of truth for the task: the Sprint 3 course brief (not part of this repository).
 
 ## 1. Goal
 
@@ -71,47 +71,10 @@ Chosen optional tasks: medium = long-term memory, security guard (with developer
 
 ## 6. Constraints and rules
 
-- Submit through the GitHub repository created for the course (this repo's `origin`). Push only when I say so.
 - Code and docs must be generic: no secrets, API keys, personal data or machine-specific paths committed. Keys go in environment variables; ship an `.env.example`.
 - Set a maximum iteration limit on the agent loop to prevent runaway loops.
 - Put security logic in code or middleware, not only in prompts (prompts are fragile).
 - Optional tasks come only after the required deliverables work.
-
-## 7. Concepts from Sprint 3 to apply and be able to explain
-
-Short reference from my study notes (the "AI Roadmap" page, Sprint 3, parts 1 to 5). Use it to keep the design consistent with what I was taught.
-
-### Agents (part 1)
-- An agent is an LLM plus state plus tools, inside a loop that observes, decides, acts and updates state, until a stopping condition.
-- ReAct = Reason + Act: Thought, Action (tool call), Observation, repeat. Outputs are a final answer, a request for missing info, or escalation to a human.
-- Function calling is a capability (the model emits a structured tool request). An agent is a system design (a loop with state, tool execution and stopping rules). If the developer fixes the next step, it is a pipeline; if the next step is chosen from observations, it is an agent.
-- Agentic RAG: retrieval becomes a tool the agent decides to use (whether, how often, with which query), instead of one mandatory step.
-- Architecture spectrum: simple reflex, model-based reflex, goal-based (ReAct), learning, utility-based, multi-agent. The sprint focuses on goal-based and multi-agent.
-- Risks: runaway loops, unpredictable behaviour, stale tool data cascading, security and privacy with tool access, low transparency. Mitigate with iteration limits, guardrails and tracing (LangSmith).
-
-### State, tools and middleware (part 2)
-- Three pillars of production agents: agent state, tool state access, middleware.
-- Agent state is structured data per conversation thread (cart, findings, preferences), beyond message history. Extend `AgentState`; it persists per `thread_id` through a checkpointer.
-- Tools read state through a hidden `ToolRuntime` parameter (`runtime.state["field"]`) and write by returning `Command(update={...})`. Context (`runtime.context`) is immutable config; state changes.
-- Middleware has six hooks: `before_agent`, `before_model`, `wrap_model_call`, `wrap_tool_call`, `after_model`, `after_agent`. Pattern: inspect, decide, modify. Order: `before_*` first to last, `wrap_*` nested, `after_*` last to first.
-- Built-in middleware: `SummarizationMiddleware`, `HumanInTheLoopMiddleware`, `PIIMiddleware`. Typical custom uses: input validation, tool authorisation, error handling.
-
-### LangGraph (part 3)
-- `create_agent` is built on LangGraph and covers most use cases. Drop to LangGraph for custom control flow, branching, fine-grained state, or human-in-the-loop at specific steps.
-- A LangGraph app is state (schema plus reducers), nodes (functions that update state) and edges (fixed or conditional), from `START` to `END`. Graphs can loop, for example tools back to assistant.
-- Reducers decide how updates merge (`add_messages`, `operator.add`). Checkpointers with `thread_id` give short-term memory. Trimming changes what the model sees, not what is stored.
-- Example where `create_agent` is not enough: knowledge base check, then premium check, then human support or self-service. This needs conditional edges.
-
-### Memory and human-in-the-loop (part 4)
-- Short-term memory: one session, the checkpointer's per-thread history. Long-term memory: across sessions, in databases, vector stores or files, shared across threads.
-- Long-term memory ABCs: Acquire (collect and embed), Build (store with metadata such as timestamps and tags), Connect (retrieve relevant memories into new tasks).
-- Course exercise pattern: `SqliteSaver` keeps per-thread chat, a `remember` tool writes cross-thread facts to a separate SQLite database, and the agent is rebuilt each turn so new facts reach the prompt. UI in Streamlit.
-- Human-in-the-loop: the agent works, flags uncertainty, a human approves, edits or rejects, and feedback improves the agent. Costs: bias, poor scalability, inconsistent quality, privacy risk, dependence on human availability.
-
-### Harnesses and current technologies (part 5)
-- A harness is the "body" around the model: context management, state persistence and recovery, tool execution and validation, human-in-the-loop protocols, infrastructure-level security.
-- Reliability patterns worth copying: doom-loop detection after 3 identical calls, tool-name repair, a cap on batched tool calls, least-privilege permissions per agent.
-- Choose models by cost and success on my own representative tests, not by leaderboard rank or token price. Keep those evals for later model changes.
 
 ## 8. Review preparation
 
@@ -126,7 +89,7 @@ Be ready to explain in the review:
 
 ## 9. Decisions made
 
-Decided in the `/grill-with-docs` session. Every row comes from `135.md` (requirements and grading criteria).
+Decided in the `/grill-with-docs` session. Every row comes from the course brief (requirements and grading criteria).
 
 ### Required decisions
 

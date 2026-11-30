@@ -7,7 +7,7 @@ Entry format: skill, what it created or set, why.
 ## Start here (for the builder)
 
 1. Read `intent.md` first: the goal, requirements, grading criteria and open decisions.
-2. Read `135.md`: the original course brief. It wins if it disagrees with `intent.md`.
+2. Read the original course brief (not in this repo). It wins if it disagrees with `intent.md`.
 3. Read `GLOSSARY.md`, `docs/adr/` and `.scratch/<feature>/spec.md` once they exist (created by the steps marked "planned" below).
 4. Tickets live in `.scratch/<feature>/issues/`. Work them blockers-first.
 
@@ -16,7 +16,7 @@ Entry format: skill, what it created or set, why.
 | Order | Action | Created or set | Why |
 |---|---|---|---|
 | 0.1 | Connected the course repo | `git init`, remote `origin`, local `main` tracking `origin/main` | Submission goes through the course GitHub repo. Nothing has been pushed. |
-| 0.2 | Wrote the intent file | `intent.md` (goal, 5 requirements, grading, optional tasks, Sprint 3 concept notes, decisions table) | One place that says what is being built and what "done" means, from `135.md` and the Sprint 3 study notes. |
+| 0.2 | Wrote the intent file | `intent.md` (goal, 5 requirements, grading, optional tasks, Sprint 3 concept notes, decisions table) | One place that says what is being built and what "done" means, from the course brief and the Sprint 3 study notes. |
 | 0.3 | Enabled the Matt Pocock skills for this project only | `.claude/settings.local.json` (local, not for commit) | The plugin was installed but off globally; enabling it per project avoids touching global settings. |
 | 0.4 | Added project hints and graphify rules to `CLAUDE.md` | `## Hints` section; `## graphify` section via `graphify claude install` | Give every session a short map, the key rules (no LLM price math, API-first, fake-model tests, secrets) and graph-first lookups for faster development. |
 
@@ -24,7 +24,7 @@ Entry format: skill, what it created or set, why.
 
 | # | Skill | Created or set | Why |
 |---|---|---|---|
-| 1 | `graphify` | `graphify-out/` (`graph.html`, `graph.json`, `GRAPH_REPORT.md`, manifest, cache) | Map the brief (`135.md`) into a knowledge graph to see its structure. Low value for now (one document); worth re-running with `--update` once code exists. Can be ignored or kept out of git. |
+| 1 | `graphify` | `graphify-out/` (`graph.html`, `graph.json`, `GRAPH_REPORT.md`, manifest, cache) | Map the brief (the course brief) into a knowledge graph to see its structure. Low value for now (one document); worth re-running with `--update` once code exists. Can be ignored or kept out of git. |
 | 2 | `mattpocock-skills:ask-matt` | Nothing | Chose the path from intent to spec: setup, then grill, then spec, then tickets, then implement. Skipped `/wayfinder` (project is not foggy) and `/triage` (no incoming issues). |
 | 3 | `mattpocock-skills:setup-matt-pocock-skills` | `CLAUDE.md` (`## Agent skills` block), `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, `docs/agents/domain.md` | Configure the engineering skills. Chosen: local markdown tracker (`.scratch/<feature>/`) so nothing is posted to the course repo; default triage labels; single-context glossary and ADRs at the repo root. |
 | 4 | `mattpocock-skills:grill-with-docs` (runs `grilling` and `domain-modeling`) | `GLOSSARY.md`; `docs/adr/0001-api-first-agent-backend.md`; `docs/adr/0002-price-math-in-code-with-stacking-rules-as-data.md`; `intent.md` section 2 filled and section 9 turned into "Decisions made" | Settled the design tree: purpose (shopper assistant with Discovery and Deal search), Python + LangGraph + FastAPI with Streamlit as first client, data and memory design, 11 tools, security, optional tasks (long-term memory, security guard, LangSmith). Open items are listed at the end of `intent.md`. |

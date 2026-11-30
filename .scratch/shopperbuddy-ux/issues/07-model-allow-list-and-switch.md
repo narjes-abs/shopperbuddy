@@ -8,7 +8,7 @@
 
 **Door:** API change (new endpoints `GET /models` and `PUT /models/active`; `GET /health` gains `model_id`): a one-way-door class in `.claude/rules/flow-project.md`, stop for the owner's yes. All additions; no existing field changes shape, no table. Blast radius: this branch; the Streamlit client is the only client and ignores the new field; `PUT /models/active` answers 403 unless `[developer] panel = true`, which the shipped config leaves off; `GET /models` only reads. Undo: remove the two endpoints and the field.
 
-**Spec:** stories 44, 45, 46, 47, 50; Model Backend Switch, "Backends", "Switching" and "What the shopper sees"; Data Shapes, "Models"; Config additions; Documents to change (new ADR). **Links:** UX 24 decides where the control shows; UX 25 adds the Claude CLI backend. Together with UX 06 this delivers "the user can pick the model" and "multi-model support" from `135.md`.
+**Spec:** stories 44, 45, 46, 47, 50; Model Backend Switch, "Backends", "Switching" and "What the shopper sees"; Data Shapes, "Models"; Config additions; Documents to change (new ADR). **Links:** UX 24 decides where the control shows; UX 25 adds the Claude CLI backend. Together with UX 06 this delivers "the user can pick the model" and "multi-model support" from the course brief.
 
 ## Rules
 

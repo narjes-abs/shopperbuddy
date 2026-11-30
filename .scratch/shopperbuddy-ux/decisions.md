@@ -2,7 +2,7 @@
 
 Source: `docs/work/2026-11-22-ui-improvements/ideas.md` (four quotes, items 1 to 16) and owner references 1, 2 and 3 (2026-11-22). Spec: `spec.md`. Tickets: `issues/`. "UX 05" is a ticket of this folder; "MVP 09" is a ticket of `.scratch/shopperbuddy-mvp/issues/`.
 
-The test for every idea: does it help a household shopper decide what to buy, see where to buy it, or come back to an answer? Course requirements in `135.md` come first.
+The test for every idea: does it help a household shopper decide what to buy, see where to buy it, or come back to an answer? Course requirements in the course brief come first.
 
 Verdicts:
 

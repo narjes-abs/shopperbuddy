@@ -2,7 +2,7 @@ Status: ready-for-agent (tickets 01 to 24); parked (tickets 25 and 26). The Open
 
 # Spec: ShopperBuddy UX (getting around, Home, product page, trends, welcome, model switch)
 
-Sources: the owner's notes in `docs/work/2026-11-22-ui-improvements/ideas.md` (four quotes, items 1 to 16), owner references 1, 2 and 3 (2026-11-22), `intent.md`, and `135.md` (the course brief; it wins on conflict). Vocabulary: `GLOSSARY.md`. Decisions: `docs/adr/`.
+Sources: the owner's notes in `docs/work/2026-11-22-ui-improvements/ideas.md` (four quotes, items 1 to 16), owner references 1, 2 and 3 (2026-11-22), `intent.md`, and the course brief (not in this repo; it wins on conflict). Vocabulary: `GLOSSARY.md`. Decisions: `docs/adr/`.
 
 Builds on `.scratch/shopperbuddy-mvp/spec.md` and on branch `feat/grumbles` (the Buddy mascot module, the `status` and `none` stream events, `saving` on the deal card). What happened to each idea: `decisions.md`. Tickets: `issues/`. In this spec "UX 05" is a ticket of this folder and "MVP 09" a ticket of the MVP folder.
 
@@ -669,9 +669,9 @@ For `GLOSSARY.md`, when the first ticket uses each.
 
 ## Further Notes
 
-- **Order.** Ticket numbers give the recommended order; only "Blocked by" lines are hard. Suggested against the MVP: UX 01 to 05 (getting around, Home, the assumption mode), then UX 06 and 07 (they feed MVP 12 and add "the user can pick the model" and "multi-model support" from `135.md`), then the graded MVP tickets, then UX 08 to 15, then the live chain UX 16 to 23.
+- **Order.** Ticket numbers give the recommended order; only "Blocked by" lines are hard. Suggested against the MVP: UX 01 to 05 (getting around, Home, the assumption mode), then UX 06 and 07 (they feed MVP 12 and add "the user can pick the model" and "multi-model support" from the course brief), then the graded MVP tickets, then UX 08 to 15, then the live chain UX 16 to 23.
 - **A cut line for the course.** UX 01 to 07 are small and make the required "intuitive interface" visible. Everything after them is extra until the MVP's chosen optional tasks are done.
-- **A possible extra hard task.** Once live sources run and the assistant can read an offer through a tool (UX 21), the app "integrates with external data sources" in the sense of `135.md`.
+- **A possible extra hard task.** Once live sources run and the assistant can read an offer through a tool (UX 21), the app "integrates with external data sources" in the sense of the course brief.
 - **Links to mascot tickets.** UX 15 unblocks MVP 16. UX 13 unblocks MVP 17. UX 10 and 11 unblock MVP 18. UX 03 gives MVP 19 its empty list screen.
 - **Links to MVP tickets.** MVP 06 (price history) unlocks the question "Is this cheaper than usual?" and end dates in the catalog. MVP 09 adds the third assumption step. MVP 10 covers the name in logs and fetched text as untrusted data. MVP 11 gives the new tool its switch. MVP 12 runs after the model check. MVP 13 picks up the README parts.
 - **Streamlit 1.67 (installed, checked).** `st.chat_input(accept_audio=True)` gives a microphone inside the input. `st.popover`, `st.pills`, `st.container(horizontal=True)` and `st.html(..., unsafe_allow_javascript=True)` exist. The private `st._bottom` is not to be used.
