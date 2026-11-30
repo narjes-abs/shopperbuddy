@@ -1,21 +1,16 @@
-# Intent: Sprint 3 AI Agent Project
+# Intent: ShopperBuddy
 
 This file says what is being built, why, and what "done" means. Read it before changing anything in this repo. It does not describe how the code works; the code and README do that.
 
-Source of truth for the task: the Sprint 3 course brief (not part of this repository).
-
 ## 1. Goal
 
-Design and build an app with an AI agent on the backend that solves a real problem for real users. The domain, tools and architecture are my choice. The project is graded on the repo and a live review, so every design choice must be explainable.
+Design and build an app with an AI agent on the backend that solves a real problem for real users. The domain, tools and architecture are my choice.
 
-- Estimated effort: 18 hours.
-- Intended editor: VS Code.
-- Stack from the brief: Python or TypeScript, LangGraph / LangChain, OpenAI API (others optional), Streamlit or Next.js for the UI.
-- It may double as a portfolio project.
+- Stack: Python, LangGraph / LangChain, an OpenAI-compatible model API, Streamlit for the first UI.
 
 ## 2. Agent purpose
 
-The brief requires a clear purpose, why it is useful, and the target users. Decided in the grilling session.
+Decided in a grilling session.
 
 - Agent: ShopperBuddy, an AI shopping assistant (terms in `GLOSSARY.md`).
 - Problem it solves: shoppers face too many products and hidden savings (cashback, coupons, points), so the real best choice and the real cheapest total cost are hard to see.
@@ -23,7 +18,7 @@ The brief requires a clear purpose, why it is useful, and the target users. Deci
 - Two jobs: **Discovery** (shopper names a need; the agent narrows what is good using default and dynamic metrics) and **Deal search** (shopper picks a product; the agent finds where to buy it for the lowest total cost, using the benefits the shopper holds).
 - Why an agent and not plain prompting or RAG: the next step depends on what it finds (stale price, missing coupon, ambiguous preference), and it must decide when to ask or stop.
 
-## 3. Required deliverables (must all be met)
+## 3. What done means
 
 1. Agent purpose: clear purpose, why it is useful, target users.
 2. Core functionality: the main features work, the primary tasks are done well, user interaction is included.
@@ -31,54 +26,16 @@ The brief requires a clear purpose, why it is useful, and the target users. Deci
 4. Technical implementation: suitable tools and libraries, proper error handling, handles real-world usage.
 5. Documentation: how to use the agent, examples of common use cases, explanation of technical decisions.
 
-## 4. How it will be graded
-
-- Problem definition: a well-defined problem, and I can explain how the app addresses it.
-- Core concepts: how agents work, differences between agent types, function calling explained clearly, good code organisation, error scenarios and edge cases identified.
-- Technical implementation: a front-end library used well, a relevant knowledge base for the domain if applicable, appropriate security considerations.
-- Reflection and improvement: I understand the app's weaknesses, can suggest improvements, and know when to use prompt engineering, RAG or agents.
-- Bonus (maximum points): at least 2 medium and 1 hard optional task.
-
-## 5. Optional tasks (pick after the core works)
-
-Target for full marks: 2 medium + 1 hard. Choose from this list, only once the required deliverables work.
-
-Easy
-- Ask an LLM to critique the solution (usability, security, prompt engineering).
-- Agent personality (formal, friendly, concise).
-- User can pick the LLM.
-- User-tunable OpenAI settings (temperature, max tokens).
-- Interactive help or guide chatbot.
-
-Medium
-- Show token usage and cost.
-- Long-term or short-term memory in LangChain/LangGraph.
-- One more function tool that calls an external API.
-- User authentication and personalisation.
-- Feedback loop: users rate responses and the ratings improve the agent.
-- 2 extra function tools (5 total) with a UI to enable or disable them, plus a plugin system.
-- Multi-model support (OpenAI, Anthropic, etc.).
-- At least one security guard against misuse; keep developer settings (model, system prompt) separate from the user experience.
-
-Hard
-- Agentic RAG.
-- LLM observability (LangSmith, Langfuse or similar).
-- AI evaluation report (Ragas or DeepEval).
-- Agent that learns from user feedback.
-- Integration with external data sources (APIs or websites).
-
-Chosen optional tasks: medium = long-term memory, security guard (with developer settings kept in a config file, not in the app); hard = LangSmith observability.
-
-## 6. Constraints and rules
+## 4. Constraints and rules
 
 - Code and docs must be generic: no secrets, API keys, personal data or machine-specific paths committed. Keys go in environment variables; ship an `.env.example`.
 - Set a maximum iteration limit on the agent loop to prevent runaway loops.
 - Put security logic in code or middleware, not only in prompts (prompts are fragile).
-- Optional tasks come only after the required deliverables work.
+- Extras come only after the core works.
 
-## 8. Review preparation
+## 5. Questions the design must answer
 
-Be ready to explain in the review:
+The design must make these easy to explain:
 - the problem, the users, and why an agent fits;
 - how the agent loop works in my code, and how it differs from a pipeline;
 - how function calling is implemented;
@@ -87,9 +44,9 @@ Be ready to explain in the review:
 - security considerations and what I would improve next;
 - when I would use prompt engineering, RAG or an agent instead.
 
-## 9. Decisions made
+## 6. Decisions made
 
-Decided in the `/grill-with-docs` session. Every row comes from the course brief (requirements and grading criteria).
+Decided in the `/grill-with-docs` session.
 
 ### Required decisions
 
@@ -99,7 +56,7 @@ Decided in the `/grill-with-docs` session. Every row comes from the course brief
 | 2 | Target users | Everyday online shoppers |
 | 3 | Core features | Discovery with default and dynamic metrics; Deal search over offers, deals and shop benefits; minimal results with a "How?" button that shows the steps and calculation; a shopper-set **assumption level** slider for how readily the agent trusts what it inferred (a later correction can move a memory to a different scope) |
 | 4 | UI framework | Streamlit as the first client of an HTTP API; Flutter, React Native, native iOS or Tauri can replace it later (see `docs/adr/0001-api-first-agent-backend.md`). Tauri stays a possible later client. |
-| 5 | Language and libraries | Python, LangChain + LangGraph, FastAPI backend; models through OpenRouter with the OpenAI-compatible client; Sprint 3 topics first, older Sprint 2 material only where Sprint 3 has nothing new |
+| 5 | Language and libraries | Python, LangChain + LangGraph, FastAPI backend; models through OpenRouter with the OpenAI-compatible client |
 | 6 | Tools (function calls) | 15 small single-purpose tools, each switchable in `[tools]` in the config file: `search_products`, `get_product`, `get_offers`, `get_price_history`, `get_deals`, `get_shop_benefits`, `get_trend`, `deal_search`, `compute_total_cost` (plain code), `get_cached_deal`, `save_deal`, `recall`, `remember`, `move_memory`, `update_setting` (`recall` and `remember` take scope and confidence). |
 | 7 | Agent type | A router sends each request to a goal-based ReAct agent (Discovery or Deal search); memory lets the agent improve over time |
 | 8 | Error handling and edge cases | Never invent a product or price; show the date on every price; say plainly when nothing matches or data is stale; stop politely when a tool fails; test no match, stale price, tool failure, clashing coupons |
@@ -108,12 +65,12 @@ Decided in the `/grill-with-docs` session. Every row comes from the course brief
 | 11 | Why an agent, not just prompting or RAG | See section 2 |
 | 12 | Documentation | README with how to run and example conversations for both modes; `GLOSSARY.md` and `docs/adr/` as the technical decisions; a "known limits and next improvements" section |
 
-### Optional tasks
+### Extras
 
 | Goal | Decision |
 |---|---|
-| 2 medium tasks | Long-term memory; security guard with developer settings (model, prompts, tool toggles, iteration limit) in a config file plus `.env`, with a developer panel that is off by default |
-| 1 hard task | LangSmith observability |
+| Extras | Long-term memory; security guard with developer settings (model, prompts, tool toggles, iteration limit) in a config file plus `.env`, with a developer panel that is off by default |
+| Extra | LangSmith observability |
 
 ### Memory and data design
 

@@ -2,7 +2,7 @@ Status: ready-for-agent (tickets 01 to 24); parked (tickets 25 and 26). The Open
 
 # Spec: ShopperBuddy UX (getting around, Home, product page, trends, welcome, model switch)
 
-Sources: the owner's notes in `docs/work/2026-11-22-ui-improvements/ideas.md` (four quotes, items 1 to 16), owner references 1, 2 and 3 (2026-11-22), `intent.md`, and the course brief (not in this repo; it wins on conflict). Vocabulary: `GLOSSARY.md`. Decisions: `docs/adr/`.
+Sources: the owner's notes in `docs/work/2026-11-22-ui-improvements/ideas.md` (four quotes, items 1 to 16), owner references 1, 2 and 3 (2026-11-22), `intent.md`. Vocabulary: `GLOSSARY.md`. Decisions: `docs/adr/`.
 
 Builds on `.scratch/shopperbuddy-mvp/spec.md` and on branch `feat/grumbles` (the Buddy mascot module, the `status` and `none` stream events, `saving` on the deal card). What happened to each idea: `decisions.md`. Tickets: `issues/`. In this spec "UX 05" is a ticket of this folder and "MVP 09" a ticket of the MVP folder.
 
@@ -29,7 +29,7 @@ The owner's notes hold many more ideas than a household shopper needs. This spec
 | G4 | Nothing is on screen without value. | Client tests: an empty section is absent; no rating, crossed-out price or countdown anywhere. |
 | G5 | From a card to its facts in one tap; from the facts to a question in one tap. | Client tests. |
 | G6 | The developer can check and switch models. The shopper never sees it unless it is turned on. | API tests with fake models. |
-| G7 | Course requirements stay first. | Ticket order in Further Notes. |
+| G7 | Core requirements stay first. | Ticket order in Further Notes. |
 
 ## Personas and Top Jobs
 
@@ -586,7 +586,7 @@ This spec does not write these files. The ticket named makes the change, on the 
 | `intent.md`, section 9, "Later: live data sources" | Feeds and pages with structured data are now in scope; Crawl4AI and Bright Data stay later | UX 17a |
 | ADR 0002 | Extend to outside numbers: read by code from structured fields, shown with source and date, arithmetic in pricing code, never extracted or written by the model. Recorded in the new ADR 0005 on live trend sources | UX 17a |
 | New ADR 0004: model backends and the switch | Allow-list in the config file, check before switch, kept in memory | UX 07 |
-| `intent.md`, section 9, optional tasks ("no in-app developer screen") | Becomes "a developer panel that is off by default" | UX 24 |
+| `intent.md`, section 6, extras ("no in-app developer screen") | Becomes "a developer panel that is off by default" | UX 24 |
 | ADR 0003 | Accepted on 2026-11-22: its status line changes. Then `about` on a message and in the history, and the result card type `offer` | By the lead; UX 11, UX 21 |
 | `GLOSSARY.md` | The terms proposed below | With the first ticket that uses each |
 | `README.md` | API table; "Check the model"; "Live trend sources" | Each API ticket |
@@ -625,7 +625,7 @@ Every acceptance line in a ticket is a test or a command. `uv run pytest -q` and
 | An Explore screen with filters | Waits until live sources fill more than one screen |
 | Search-API discovery of sources, Crawl4AI, Bright Data | Feeds and pages with structured data first; a paid service is the owner's call |
 | A model picker for every shopper | No shopper value; see Model Backend Switch |
-| A custom input component | Would leave the "front-end library used well" story of the course |
+| A custom input component | Would leave the Streamlit component model for little gain |
 | Login, several shoppers | As in the MVP spec |
 
 ## Open Questions
@@ -636,14 +636,14 @@ All thirteen were answered on 2026-11-22. The owner handed them to the lead and 
 2. **Who picks.** Answered: code ranks; the model may drop and describe; off by default (UX 22).
 3. **A tap on a trend card.** Answered: the item's page with the ask bar.
 4. **Where the model control shows.** Answered: a Settings section, only when the developer panel is on (UX 24).
-5. **Claude CLI backend.** Answered: not in this submission. A Claude model can be named in the allow-list through OpenRouter. UX 25 is parked.
-6. **Voice.** Answered: not in this submission. UX 26 is parked.
+5. **Claude CLI backend.** Answered: not in this version. A Claude model can be named in the allow-list through OpenRouter. UX 25 is parked.
+6. **Voice.** Answered: not in this version. UX 26 is parked.
 7. **Pictures.** Answered: drawn card shapes, with Buddy through MVP 16.
 8. **Bottom bar.** Answered: none for now.
-9. **Contracts.** Answered: after this submission.
+9. **Contracts.** Answered: after this version.
 10. **Name.** Answered: yes, optional, in the local app file only.
 11. **Deleting a conversation.** Answered: later, with a confirm.
-12. **Order.** Answered: UX 01 to 07, then the graded MVP tickets, then UX 08 to 15, then UX 16 to 23.
+12. **Order.** Answered: UX 01 to 07, then the MVP tickets, then UX 08 to 15, then UX 16 to 23.
 13. **ADR 0003.** Answered: accept.
 
 Still the owner's, and not decided for them: the word that starts the build, the two yeses of UX 18 (which sites to look at, which source to turn on), any push, and, if UX 25 or UX 26 are reopened, the terms of a personal sign-in and whether audio may leave the machine.
@@ -669,9 +669,9 @@ For `GLOSSARY.md`, when the first ticket uses each.
 
 ## Further Notes
 
-- **Order.** Ticket numbers give the recommended order; only "Blocked by" lines are hard. Suggested against the MVP: UX 01 to 05 (getting around, Home, the assumption mode), then UX 06 and 07 (they feed MVP 12 and add "the user can pick the model" and "multi-model support" from the course brief), then the graded MVP tickets, then UX 08 to 15, then the live chain UX 16 to 23.
-- **A cut line for the course.** UX 01 to 07 are small and make the required "intuitive interface" visible. Everything after them is extra until the MVP's chosen optional tasks are done.
-- **A possible extra hard task.** Once live sources run and the assistant can read an offer through a tool (UX 21), the app "integrates with external data sources" in the sense of the course brief.
+- **Order.** Ticket numbers give the recommended order; only "Blocked by" lines are hard. Suggested against the MVP: UX 01 to 05 (getting around, Home, the assumption mode), then UX 06 and 07 (they feed MVP 12 and add "the user can pick the model" and "multi-model support"), then the MVP tickets, then UX 08 to 15, then the live chain UX 16 to 23.
+- **A cut line.** UX 01 to 07 are small and make the required "intuitive interface" visible. Everything after them is extra until the MVP's chosen extras are done.
+- **A possible extra.** Once live sources run and the assistant can read an offer through a tool (UX 21), the app "integrates with external data sources" .
 - **Links to mascot tickets.** UX 15 unblocks MVP 16. UX 13 unblocks MVP 17. UX 10 and 11 unblock MVP 18. UX 03 gives MVP 19 its empty list screen.
 - **Links to MVP tickets.** MVP 06 (price history) unlocks the question "Is this cheaper than usual?" and end dates in the catalog. MVP 09 adds the third assumption step. MVP 10 covers the name in logs and fetched text as untrusted data. MVP 11 gives the new tool its switch. MVP 12 runs after the model check. MVP 13 picks up the README parts.
 - **Streamlit 1.67 (installed, checked).** `st.chat_input(accept_audio=True)` gives a microphone inside the input. `st.popover`, `st.pills`, `st.container(horizontal=True)` and `st.html(..., unsafe_allow_javascript=True)` exist. The private `st._bottom` is not to be used.

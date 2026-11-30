@@ -4,7 +4,7 @@
 
 **Blocked by:** 07 (and through it 06).
 
-**Status:** needs-info. Parked on 2026-11-22: not in this submission (`decisions.md`). A Claude model can be named in the allow-list through OpenRouter. If the owner reopens this, the answers below are still needed.
+**Status:** needs-info. Parked on 2026-11-22: not in this version (`decisions.md`). A Claude model can be named in the allow-list through OpenRouter. If the owner reopens this, the answers below are still needed.
 
 **Door:** none. No public API shape changes; `backend` gains the value `claude_cli` in the config allow-list, `GET /models` and `/health`.
 

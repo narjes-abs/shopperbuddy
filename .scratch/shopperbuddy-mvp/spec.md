@@ -95,13 +95,13 @@ Answers are minimal: the best option and only what matters, with a date on every
 54. As the developer, I want a seeded sample catalog shipped with the app, so that it runs without outside services.
 55. As the reviewer, I want a README with how to run it and example conversations for both jobs, so that I can try it quickly.
 56. As the reviewer, I want the technical decisions documented, so that I can follow the reasoning.
-57. As the reviewer, I want a "known limits and next improvements" section, so that I can judge the developer's reflection.
+57. As the reviewer, I want a "known limits and next improvements" section, so that I can see what is weak and what comes next.
 
 ## Implementation Decisions
 
 ### Architecture
 
-- Python. LangChain + LangGraph for the agent; Sprint 3 techniques first (custom state and reducers, conditional edges, checkpointer, long-term store, middleware, human-in-the-loop interrupts).
+- Python. LangChain + LangGraph for the agent; LangGraph techniques first (custom state and reducers, conditional edges, checkpointer, long-term store, middleware, human-in-the-loop interrupts).
 - API-first backend (ADR 0001): a FastAPI service wraps the agent and exposes chat with streaming replies. Streamlit is the first client and talks only to the API.
 - Models through OpenRouter using the OpenAI-compatible client. The model name lives in the config file.
 
@@ -142,7 +142,7 @@ Answers are minimal: the best option and only what matters, with a date on every
 - **Seam 2, the pricing module**: tested directly with many cases: single offer, shipping, one coupon, coupon plus cashback, two coupons (not allowed), points valuation, unknown stacking rule (safe best case plus flag), benefit the shopper doesn't hold (ignored), ties, stale offers.
 - Edge cases through the API seam: no catalog match, stale price warning, tool failure (polite stop, no guess), invented product refused, iteration limit reached, injection text in a product description ignored, ambiguous inference produces one quick question, high assumption level saves without asking, correction re-scopes a memory, PII absent from logs.
 - **When to switch to the real model**: keep the fake-model tests as the everyday suite. Add a small opt-in live suite against the real model through OpenRouter (not run by default, since it costs money and varies) once the first end-to-end Deal search works with the fake model. After that, run it before each milestone, after any prompt or model change, and before the review, with traces checked in LangSmith.
-- Prior art: none in this repo yet. The Sprint 3 course exercises (SQLite checkpointer, remember tool, Streamlit client) are the reference pattern.
+- Prior art: none in this repo yet. The reference pattern: SQLite checkpointer, a remember tool, Streamlit client.
 
 ## Out of Scope
 
@@ -151,11 +151,11 @@ Answers are minimal: the best option and only what matters, with a date on every
 - Login, multiple shoppers, or shop account sign-ins.
 - Multiple currencies.
 - Mobile, Flutter, React Native, native iOS or Tauri front ends (possible later as API clients).
-- Feedback-loop learning and evaluation reports (not chosen optional tasks).
+- Feedback-loop learning and evaluation reports (not chosen as extras).
 
 ## Further Notes
 
-- Graded optional tasks covered: long-term memory and security guard (medium), LangSmith observability (hard).
+- Extras covered: long-term memory, security guard, LangSmith observability.
 - Still open, decide during implementation and record in `intent.md`: the exact default metrics list, the assumption level default, how a correction chooses the new memory scope, the cache freshness window, the default model name.
 - Must be explainable in review: why an agent and not prompting or RAG, the difference between the router and the ReAct branches, how function calling works, and where security lives.
 - Later live data (not in this spec): Crawl4AI for public pages, Bright Data Web MCP for anti-bot sites; any static source named later is read the simplest way that works (official API or feed, plain download, Crawl4AI, then Bright Data). See `intent.md` section 9.

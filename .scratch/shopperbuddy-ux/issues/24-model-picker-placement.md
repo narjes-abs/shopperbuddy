@@ -10,7 +10,7 @@ Note: the `intent.md` change below was done in F0 (2026-11-22).
 
 **Door:** none. Client only; `GET /models` and `PUT /models/active` exist from UX 07 and are unchanged.
 
-**Spec:** stories 44, 45, 46; Model Backend Switch, "Switching", "What the shopper sees"; Screen Requirements, "Settings"; Data Shapes, "Models"; Documents to change (`intent.md` section 9, optional tasks); decisions.md, "Where the spec departs", row 1; Open Questions 4. **Links:** UX 05 (the ask bar row, if the owner picks the chat bar).
+**Spec:** stories 44, 45, 46; Model Backend Switch, "Switching", "What the shopper sees"; Screen Requirements, "Settings"; Data Shapes, "Models"; Documents to change (`intent.md` section 6, extras); decisions.md, "Where the spec departs", row 1; Open Questions 4. **Links:** UX 05 (the ask bar row, if the owner picks the chat bar).
 
 ## Decided 2026-11-22
 
@@ -20,7 +20,7 @@ Note: the `intent.md` change below was done in F0 (2026-11-22).
 
 ## Rules
 
-- Files: `clients/streamlit/dialogs.py` (the Settings section), `clients/streamlit/api_client.py` (`models()`, `switch_model(id)`), `intent.md` section 9 (optional tasks: the model control is in Settings behind the developer panel), `README.md` ("Check the model": how to turn the panel on).
+- Files: `clients/streamlit/dialogs.py` (the Settings section), `clients/streamlit/api_client.py` (`models()`, `switch_model(id)`), `intent.md` section 9 (extras: the model control is in Settings behind the developer panel), `README.md` ("Check the model": how to turn the panel on).
 - Seams: seam 3 (AppTest against a test API started with `[developer] panel = true`, two choices, and an injected check that passes for one and fails for the other), seam 1 for the client calls.
 - Tests: additions to `tests/test_streamlit_dialogs.py` and `tests/test_api_client.py`; a second API fixture with the panel on.
 - `GET /models` answers 403 (panel off) or fails: the section is absent. The shopper never sees it.

@@ -2,7 +2,7 @@
 
 Source: `docs/work/2026-11-22-ui-improvements/ideas.md` (four quotes, items 1 to 16) and owner references 1, 2 and 3 (2026-11-22). Spec: `spec.md`. Tickets: `issues/`. "UX 05" is a ticket of this folder; "MVP 09" is a ticket of `.scratch/shopperbuddy-mvp/issues/`.
 
-The test for every idea: does it help a household shopper decide what to buy, see where to buy it, or come back to an answer? Course requirements in the course brief come first.
+The test for every idea: does it help a household shopper decide what to buy, see where to buy it, or come back to an answer?
 
 Verdicts:
 
@@ -83,7 +83,7 @@ Each row can be reversed. The owner decides (see Open Questions in `spec.md`).
 
 | # | The owner said | The spec does | Why | To reverse |
 |---|---|---|---|---|
-| 1 | Select the model in the chat bar | A developer switch behind the API. Where it shows waits on UX 24; recommended is a Settings section that is off by default. | No shopper value, and the course task chosen in `intent.md` keeps developer settings out of the shopper's screens. | One client ticket puts it in the chat bar. |
+| 1 | Select the model in the chat bar | A developer switch behind the API. Where it shows waits on UX 24; recommended is a Settings section that is off by default. | No shopper value, and the security guard chosen in `intent.md` keeps developer settings out of the shopper's screens. | One client ticket puts it in the chat bar. |
 | 2 | A click on a trend card sends it to the chat | A tap opens the item's page with its facts, suggested questions and the ask bar. The conversation starts with the first question. | The owner also said the shopper "might ask what is it about": the page answers that at once, without a model call. Looking around creates no empty conversations. | Client only: open the conversation at once with the `about` context of UX 11. |
 | 3 | The app's own agent picks the trends, nothing comes from the builder | Code decides what is allowed and ranks it, and every number comes from code. The model is optional and budgeted: it may drop a candidate, set its household category and write its words. | A model that picks freely can favour clickbait and cannot be tested. Fixed steps are a pipeline, and saying so is honest. | UX 22 can give the model the final choice among allowed candidates. |
 | 4 | Come up with pictures for the slides, realistic is fine | Drawn shapes of the real cards, plus Buddy through MVP 16. | True to the app, no licence question, ships without a design round. | Client only: swap the picture block of each slide. |
@@ -105,15 +105,15 @@ The lead relayed that the owner handed the open items to the lead and the spec a
 | 1 | Trend sources | Country: the catalog's (DE, EUR). An agent lists at most 5 candidates and waits for the owner's yes before the first request. It then gathers the evidence (robots.txt, what the terms page says, the probe of UX 17b) and proposes at most 3. Pictures stay off. A source goes live only on the owner's yes at the Door (`terms_ok`). UX 18 to 23 become ready-for-agent. | The owner allowed live fetching under the robots and terms rules; choosing sources that keep them is carrying that out. Accepting a site's terms stays the owner's. |
 | 2 | Who picks | Code ranks. The model may drop and describe. Off by default. | Testable, the numbers stay safe, and the cost is opt-in. |
 | 3 | A tap on a trend card | The item's page with the ask bar. | It answers "what is this?" without a model call, and looking around leaves no empty conversations. |
-| 4 | Where the model control shows | A Settings section, shown only when `[developer] panel = true`. UX 24 becomes ready-for-agent. `intent.md` will say "a developer panel that is off by default". | No shopper value, and it keeps the course task "developer settings apart from the shopper's screens". |
-| 5 | Claude CLI backend | Not in this submission. "Claude" comes through the allow-list (OpenRouter). UX 25 is parked. | It cannot run in tests or on a reviewer's machine, tool calls would be imitated, and the terms of a personal sign-in are the owner's to check. |
-| 6 | Voice | Not in this submission. UX 26 is parked. | "Nice to have" in the owner's own words. It needs a provider, and audio leaving the machine is the owner's call. |
+| 4 | Where the model control shows | A Settings section, shown only when `[developer] panel = true`. UX 24 becomes ready-for-agent. `intent.md` will say "a developer panel that is off by default". | No shopper value, and it keeps the rule "developer settings apart from the shopper's screens". |
+| 5 | Claude CLI backend | Not in this version. "Claude" comes through the allow-list (OpenRouter). UX 25 is parked. | It cannot run in tests or on a reviewer's machine, tool calls would be imitated, and the terms of a personal sign-in are the owner's to check. |
+| 6 | Voice | Not in this version. UX 26 is parked. | "Nice to have" in the owner's own words. It needs a provider, and audio leaving the machine is the owner's call. |
 | 7 | Slide pictures | Drawn card shapes; Buddy through MVP 16. | True to the app, no licence question. |
 | 8 | Bottom bar | None for now. | Two destinations. |
-| 9 | Contracts | After this submission. | They need term-cost math and structured sources. |
+| 9 | Contracts | After this version. | They need term-cost math and structured sources. |
 | 10 | Name | Yes: optional, kept in the local app file only. | The owner asked for it, and it never leaves the machine. |
 | 11 | Deleting a conversation | Later, with a confirm. Not in these tickets. | A one-way door. |
-| 12 | Order | UX 01 to 07, then the graded MVP tickets, then UX 08 to 15, then the live chain UX 16 to 23. | Course requirements first. |
+| 12 | Order | UX 01 to 07, then the MVP tickets, then UX 08 to 15, then the live chain UX 16 to 23. | Core requirements first. |
 | 13 | ADR 0003 | Accept. | Three branches rely on it; UX 11 and UX 21 only add to it. |
 
 Decided with them, for the mascot tickets that waited on a choice:

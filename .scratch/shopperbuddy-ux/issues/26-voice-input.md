@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** needs-info. Parked on 2026-11-22: not in this submission (`decisions.md`). If the owner reopens this, the answers below are still needed.
+**Status:** needs-info. Parked on 2026-11-22: not in this version (`decisions.md`). If the owner reopens this, the answers below are still needed.
 
 **Door:** API change (new endpoint `POST /transcribe`; `/health` gains `voice`). One-way-door class in `.claude/rules/flow-project.md`: stop for the owner's yes. If the chosen service is remote, it is also outside requests carrying the shopper's voice: a separate yes. Blast radius: this branch; the only API client is the Streamlit client; with voice off nothing changes. Undo: remove the endpoint and set `accept_audio` back to false.
 

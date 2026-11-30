@@ -1,12 +1,12 @@
 ## Start here
 
-Read `intent.md` first: what is being built, requirements, grading, open decisions. Every skill should use it as the starting point. Source brief: the Sprint 3 course brief (not part of this repository).
+Read `intent.md` first: what is being built, requirements and open decisions. Every skill should use it as the starting point.
 
 ## Hints
 
 - Map: spec `.scratch/shopperbuddy-mvp/spec.md`, tickets `.scratch/shopperbuddy-mvp/issues/`, terms `GLOSSARY.md`, decisions `docs/adr/`, history `docs/skill-history.md`.
 - Use glossary terms in code and tests (Shopper, Offer, Deal search, Total cost, Memory scope...).
-- Python 3.12 via `uv` (system Python is 3.9, too old for LangChain). LangGraph is the core; Sprint 3 techniques first.
+- Python 3.12 via `uv` (system Python is 3.9, too old for LangChain). LangGraph is the core.
 - Never let the LLM do price math or invent products/prices; total cost comes from the pricing module (ADR 0002).
 - Agent sits behind the HTTP API; Streamlit only calls the API (ADR 0001).
 - Tests: fake chat model + seeded sample catalog by default; live-model tests are opt-in.

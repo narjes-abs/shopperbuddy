@@ -56,7 +56,7 @@ A Deal search is not one lookup. The next step depends on what the last one foun
 - a failed tool stops politely instead of guessing;
 - an unsure fact about the shopper is saved or asked about, depending on the **Assumption level**.
 
-That is the definition of an agent from the course: an LLM with state and tools in a loop that observes, decides and acts until a stopping rule. If I fixed the steps in code, it would be a pipeline, and every branch above would be a hand-written special case. The router plus a goal-based ReAct agent keeps the branching in the model's choices while code keeps the guarantees: the iteration limit, tools per goal, and totals computed by `compute_total_cost`.
+That is the definition of an agent: an LLM with state and tools in a loop that observes, decides and acts until a stopping rule. If I fixed the steps in code, it would be a pipeline, and every branch above would be a hand-written special case. The router plus a goal-based ReAct agent keeps the branching in the model's choices while code keeps the guarantees: the iteration limit, tools per goal, and totals computed by `compute_total_cost`.
 
 The agent does not do the parts where a mistake costs money. Price arithmetic and stacking rules are plain tested code (ADR 0002), and the model only chooses which tool to call next and writes one sentence.
 
