@@ -1,5 +1,7 @@
 # ShopperBuddy
 
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-agent-1C3C3C?logo=langgraph&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white) ![Streamlit](https://img.shields.io/badge/Streamlit-client-FF4B4B?logo=streamlit&logoColor=white) ![OpenRouter](https://img.shields.io/badge/OpenRouter-LLMs-6566F1) ![LangSmith](https://img.shields.io/badge/LangSmith-tracing-1C3C3C?logo=langchain&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-memory-003B57?logo=sqlite&logoColor=white) ![pytest](https://img.shields.io/badge/pytest-tested-0A9EDC?logo=pytest&logoColor=white) ![mypy](https://img.shields.io/badge/mypy-typed-2A6DB2)
+
 ShopperBuddy is a shopping assistant. It helps a **Shopper** in two ways. **Deal search** finds the shop with the lowest **Total cost** for a named product, counting coupons, cashback, PAYBACK points and bank offers the shopper holds. **Discovery** helps the shopper choose: it narrows the catalog by the metrics that matter for a need. Every price, total and saving comes from the pricing module, never from the language model ([ADR 0002](docs/adr/0002-price-math-in-code-with-stacking-rules-as-data.md)). A LangGraph agent runs behind an HTTP API, and Streamlit is the first client ([ADR 0001](docs/adr/0001-api-first-agent-backend.md)).
 
 **Who it is for:** everyday online shoppers who want a buying decision without doing the price comparison themselves.
@@ -212,7 +214,7 @@ UI colours come from `design/tokens.json`. To regenerate the theme files after y
 
 | File | What it holds |
 |---|---|
-| [`intent.md`](intent.md) | What is being built, requirements, grading, decisions |
+| [`intent.md`](intent.md) | What is being built, requirements and decisions |
 | [`GLOSSARY.md`](GLOSSARY.md) | Domain terms used in code, tests and this README |
 | [`.scratch/`](.scratch/) | The specs (`shopperbuddy-mvp/`, `shopperbuddy-ux/`) and the ticket history, one file per ticket |
 | [`docs/adr/`](docs/adr/) | Decisions: API-first backend, price math in code, SSE format, model backends, live trend sources |
