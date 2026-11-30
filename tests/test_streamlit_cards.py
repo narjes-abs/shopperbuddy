@@ -168,7 +168,7 @@ def test_fresh_deal_does_not_say_found() -> None:
 
 
 def test_each_page_has_its_own_scroll_key() -> None:
-    from app import scroll_script, view_key
+    from page_scroll import scroll_script, view_key
 
     product = view_key("product", {"p": "sony", "c": "c1"})
     assert product != view_key("chat", {"c": "c1"})

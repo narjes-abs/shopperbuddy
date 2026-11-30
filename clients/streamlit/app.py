@@ -6,7 +6,6 @@ import json
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from collections.abc import Mapping
 from typing import Any
 from uuid import uuid4
 
@@ -25,6 +24,7 @@ from dialogs import SETTINGS_DRAFT_KEY, render_settings
 from mascot import MascotState
 from mascot_feed import TurnFeed, ended_state, watch
 from onboarding import render_onboarding
+from page_scroll import scroll_script, view_key
 from product_page import render_product
 from tab_bar import render_tab_bar
 from trend_page import render_trend
@@ -98,29 +98,6 @@ def render_chips(client: ApiClient) -> None:
                 st.session_state[PREFILL_KEY] = item
     if (prefill := st.session_state.pop(PREFILL_KEY, None)) is not None:
         st.html(prefill_script(prefill["text"]), unsafe_allow_javascript=True)
-
-
-VIEW_IDS = ("p", "t", "c")  # the query params that make a page a different page of the same view
-
-
-def view_key(view: str, params: Mapping[str, str]) -> str:
-    """Which page this is: the view plus the product, trend or conversation it shows."""
-    return "|".join([view, *(f"{k}={params.get(k, '')}" for k in VIEW_IDS)])
-
-
-def scroll_script(key: str, to_end: bool) -> str:
-    """Open a new page at its top (a chat at its newest message); a rerun of the same page keeps its scroll.
-
-    `.stMain` is the one page scroller and keeps its offset across reruns, so without this a page opened
-    from a long chat starts where the chat was scrolled to."""
-    target = "m.scrollHeight" if to_end else "0"
-    return (
-        "<script>(() => { const key = " + json.dumps(key) + ";"
-        " if (window.sbPageKey === key) return; window.sbPageKey = key;"
-        " for (const ms of [0, 300, 900, 1800]) setTimeout(() => {"
-        " const m = document.querySelector('.stMain'); if (window.sbPageKey === key) m?.scrollTo(0, " + target + "); }, ms);"
-        " })()</script>"
-    )
 
 
 def prefill_script(text: str) -> str:
